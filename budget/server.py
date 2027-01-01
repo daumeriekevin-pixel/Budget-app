@@ -1,4 +1,4 @@
-import datetime, json, os, threading, time, urllib.request
+import datetime, json, os, threading, time, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import core
 
@@ -91,7 +91,7 @@ def check_settings(new):
             raise ValueError(f"Réglage incorrect : {key}")
         out[key] = value
     for acc, b in out["soldes"].items():
-        if not (acc in core.ACCOUNTS and isinstance(b, dict) and isinstance(b.get("montant"), (int, float))
+        if not (acc in core.BALANCES and isinstance(b, dict) and isinstance(b.get("montant"), (int, float))
                 and isinstance(b.get("date"), str)):
             raise ValueError("Solde incorrect.")
     if out["theme"] not in ("ocean", "foret", "braise"):
@@ -108,8 +108,8 @@ def check_settings(new):
     return out
 
 
-def add_file(raw):
-    acc, new = core.parse(raw)
+def add_file(raw, slot=None):
+    acc, new = core.parse(raw, slot)
     with LOCK:
         db = database()
         added = 0
@@ -127,7 +127,8 @@ def data():
         cfg, db = settings(), database()
     names = [c["nom"] for c in cfg["categories"]]
     partner = cfg["partenaire_nom"] or "Partenaire"
-    return {"tx": core.view(db["tx"].values(), cfg), "imports": db["imports"], "settings": cfg,
+    items = core.view(db["tx"].values(), cfg)
+    return {"hers": core.partner_costs(db["tx"].values(), cfg, items), "tx": items, "imports": db["imports"], "settings": cfg,
             "soldes": core.balances(list(db["tx"].values()), cfg["soldes"]),
             "cats": {"in": ["Salaire", "Prime", partner, "Impôts", "Autres revenus"],
                      "out": names + ["Investissement", "Versé à " + partner, core.OTHER]}}
@@ -208,8 +209,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(413, {"error": "Fichier trop grand."})
         body = self.rfile.read(n)
         try:
-            if self.path == "/api/import":
-                result = add_file(body)
+            if self.path.split("?")[0] == "/api/import":
+                url = urllib.parse.urlsplit(self.path)
+                result = add_file(body, urllib.parse.parse_qs(url.query).get("compte", [None])[0])
             elif self.path == "/api/settings":
                 with LOCK:
                     save("reglages.json", check_settings({**settings(), **json.loads(body)}))  # envoi partiel : le reste est gardé

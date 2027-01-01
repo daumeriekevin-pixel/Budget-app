@@ -5,7 +5,12 @@ Les opérations sont gardées brutes. Le classement est refait à chaque afficha
 """
 import csv, hashlib, html, io, re
 
-ACCOUNTS = {"bnp": "BNP", "revolut": "Revolut perso", "commun": "Compte commun"}
+# Les fichiers que l'on peut ajouter. « marine_ » désigne la ou le partenaire ; « _ep » une épargne.
+ACCOUNTS = {"bnp": "BNP", "bnp_ep": "Épargne BNP", "revolut": "Revolut perso", "commun": "Compte commun",
+            "marine_bnp": "BNP partenaire", "marine_bnp_ep": "Épargne BNP partenaire",
+            "marine_revolut": "Revolut partenaire"}
+# L'épargne Revolut est dans le même fichier que le compte : elle n'a qu'un solde.
+BALANCES = list(ACCOUNTS) + ["revolut_ep", "commun_ep", "marine_revolut_ep"]
 OTHER = "Particuliers et autres"
 
 
@@ -32,11 +37,20 @@ def read(raw):
     raise ValueError("Ce fichier n'est pas un export BNP ou Revolut (format CSV).")
 
 
-def parse(data):
+def parse(data, slot=None):
     acc, rows = read(data)
+    kind = acc
+    if slot:
+        if slot not in ACCOUNTS:
+            raise ValueError("Compte inconnu.")
+        wanted = "bnp" if "bnp" in slot else "commun" if slot == "commun" else "revolut"
+        # Un Revolut sans « compte d'épargne » peut être perso ; un commun doit en avoir un.
+        if kind != wanted:
+            raise ValueError("Ce fichier ne correspond pas à ce compte : " + ACCOUNTS[slot] + ".")
+        acc = slot
     out, seen = [], {}
     for r in rows:
-        if acc == "bnp":
+        if kind == "bnp":
             if r["Statut"] != "Accepté":
                 continue
             d, m, y = r["Date d'exécution"].split("/")
@@ -47,7 +61,7 @@ def parse(data):
             if r["État"] != "TERMINÉ":
                 continue
             savings = r["Produit"] != "Valeur actuelle"
-            if savings and not (acc == "commun" and r["Type"] == "Intérêts"):
+            if savings and not (kind == "commun" and r["Type"] == "Intérêts"):
                 continue
             t = {"date": r["Date de début"][:10], "v": round(num(r["Montant"]) - num(r["Frais"]), 2), "iban": "",
                  "label": html.unescape(r["Description"]), "type": r["Type"], "savings": savings}
@@ -155,6 +169,9 @@ def balances(transactions, known):
 def view(transactions, cfg):
     items = []
     for t in transactions:
+        # Les épargnes ne servent qu'au solde ; les comptes du partenaire, qu'aux charges communes.
+        if t["acc"] not in ("bnp", "revolut", "commun"):
+            continue
         kind, cat = classify(t, cfg)
         if kind == "transfer":
             if not t["v"]:
@@ -181,6 +198,22 @@ def view(transactions, cfg):
                 t["cat"] = "Prime"
         t["month"] = following(cal) if cal in days and t["date"] >= days[cal] else cal
     return sorted(items, key=lambda x: x["date"], reverse=True)
+
+
+def partner_costs(transactions, cfg, items):
+    """Les dépenses communes payées depuis les comptes du partenaire. Rien d'autre n'en sort."""
+    days, out = paydays(items), []
+    for t in transactions:
+        if t["acc"] not in ("marine_bnp", "marine_revolut") or t["v"] >= 0 or t["savings"]:
+            continue
+        up = t["label"].upper()
+        cat = cfg["corrections"].get("out|" + up, category(up, cfg))
+        if not cfg["exceptions"].get(t["id"], cat in cfg["communes"]):
+            continue
+        cal = t["date"][:7]
+        out.append({"id": t["id"], "date": t["date"], "label": t["label"], "amount": round(-t["v"], 2), "cat": cat,
+                    "month": following(cal) if cal in days and t["date"] >= days[cal] else cal})
+    return sorted(out, key=lambda x: x["date"], reverse=True)
 
 
 def history(items, months=36):
