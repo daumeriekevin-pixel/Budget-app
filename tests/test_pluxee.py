@@ -31,11 +31,13 @@ if __name__ == "__main__":
 
 
 class Repas(unittest.TestCase):
-    def test_depense_par_mois_de_budget(self):
+    def test_disponible_et_depense_par_mois(self):
         items = [{"kind": "in", "cat": "Salaire", "date": "2030-02-27"}]
-        account = {"soldes": {"LUNCH": 20.0}, "tx": [
-            {"date": "2030-02-26", "montant": -10.0}, {"date": "2030-02-27", "montant": -5.5},
-            {"date": "2030-03-02", "montant": -4.0}, {"date": "2030-03-01", "montant": 160.0}]}
-        self.assertEqual(core.meals(account, items, "2030-03-03"),
-                         {"solde": 20.0, "courant": "2030-03", "mois": {"2030-02": 10.0, "2030-03": 9.5}})
+        account = {"soldes": {"LUNCH": 90.0}, "tx": [
+            {"date": "2030-03-02", "montant": -10.0}, {"date": "2030-02-21", "montant": 100.0},
+            {"date": "2030-02-10", "montant": -25.0}, {"date": "2030-01-22", "montant": 100.0}]}
+        r = core.meals(account, items, "2030-03-03")
+        self.assertEqual(r["courant"], "2030-03")
+        self.assertEqual(r["mois"], {"2030-03": 10.0, "2030-02": 25.0})
+        self.assertEqual(r["dispo"], {"2030-02": 25.0, "2030-03": 100.0})
         self.assertIsNone(core.meals({}, items, "2030-03-03"))

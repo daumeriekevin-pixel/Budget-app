@@ -120,7 +120,8 @@ class BudgetCard extends HTMLElement {
     }
     // Les titres-repas s'ajoutent au budget Nourriture : le dépensé, et le solde restant pour le mois en cours.
     const repas = this.state?.attributes.repas, mine = (b) => /nourriture/i.test(b.nom);
-    const meal = repas?.mois[id(y)] || 0, left = repas && repas.courant === id(y) ? repas.solde : 0;
+    const meal = repas?.mois[id(y)] || 0, start = repas?.dispo?.[id(y)];
+    const left = repas && repas.courant === id(y) && start !== undefined ? start - meal : 0;
     const gauge = (name, spent, total, note) => {
       const over = spent > total;
       return `<div class="row"><span>${esc(name)}</span><b class="${over ? "bad" : "ok"}">${over ? eur(spent - total) + " de trop" : "reste " + eur(total - spent)}</b></div>
@@ -136,12 +137,18 @@ class BudgetCard extends HTMLElement {
       }).join("") : `<p class="none">Fixe tes budgets dans l'appli, page Épargner.</p>`;
     }
     if (this.config.vue === "repas") {
-      const food = (this.state?.attributes.budgets || []).find(mine);
       const cents = (v) => v.toLocaleString("fr-BE", { style: "currency", currency: "EUR" });
-      body = !repas ? `<p class="none">Connecte Pluxee dans l'appli, Réglages puis Comptes.</p>`
-        : `${repas.courant === id(y) ? `<div class="rest ok">${cents(repas.solde)}</div><div class="sub">sur la carte Pluxee</div>` : ""}
-          <div class="two"><span>Payé avec Pluxee <b>${eur(meal)}</b></span></div>
-          ${food ? gauge(food.nom, bank(food) + meal, food.montant + meal + left) + `<div class="of">Compte ${eur(bank(food))} · Pluxee ${eur(meal)}</div>` : ""}`;
+      if (!repas) body = `<p class="none">Connecte Pluxee dans l'appli, Réglages puis Comptes.</p>`;
+      else if (start === undefined) body = `<p class="none">Pas de titres-repas pour ce mois.</p>`;
+      else {
+        const rest = start - meal;
+        // Titres déjà arrivés pour le mois suivant (avant le jour de la paie).
+        const later = repas.courant === id(y) ? repas.solde - rest : 0;
+        body = `<div class="rest ${rest >= 0 ? "ok" : "bad"}">${cents(rest)}</div><div class="sub">restant</div>
+          <div class="two"><span>Au début <b>${cents(start)}</b></span><span>Dépensé <b>${cents(meal)}</b></span></div>
+          <div class="track"><div class="bar" style="width:${start ? Math.max(2, Math.min(100, (meal / start) * 100)) : 2}%;background:var(--success-color)"></div></div>
+          ${later > 0.005 ? `<div class="sub">${cents(later)} déjà arrivés pour le mois suivant</div>` : ""}`;
+      }
     }
     const alerts = (this.state && this.state.attributes.alertes) || [];
     if (alerts.length && (this.config.vue || "mois") === "mois") body = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + body;
@@ -154,6 +161,7 @@ class BudgetCard extends HTMLElement {
       .two{display:flex;justify-content:space-around;margin:10px 0}
       .alerts{border:1px solid var(--warning-color,#c2410c);border-radius:12px;padding:8px 12px;margin-top:12px}.alerts div{margin:4px 0}
       .of{color:var(--secondary-text-color);font-size:.9em}.row{display:flex;justify-content:space-between;margin-top:10px}.bar{height:6px;border-radius:6px;background:var(--primary-color)}
+      .track{background:var(--divider-color);border-radius:6px;margin-top:8px}
       ${this.colors()}
     </style>
     <ha-card>${this.config.titre ? `<h3>${esc(this.config.titre)}</h3>` : ""}

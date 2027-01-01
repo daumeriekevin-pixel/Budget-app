@@ -204,15 +204,25 @@ def budget_month(date, days):
 
 
 def meals(account, items, today):
-    """Titres-repas : solde actuel et dépensé par mois de budget. None sans compte lu."""
+    """Titres-repas par mois : disponible et dépensé. None sans compte lu.
+    Le mois commence à l'arrivée des titres (versés à partir du 20), comme pour la paie."""
     if "soldes" not in account:
         return None
-    days, months = paydays(items), {}
-    for op in account.get("tx", []):
+    ops, days = account.get("tx", []), {}
+    for op in ops:
+        if op["montant"] > 0 and op["date"][8:] >= "20":
+            days[op["date"][:7]] = max(op["date"], days.get(op["date"][:7], ""))
+    solde, current = account["soldes"].get("LUNCH", 0), budget_month(today, paydays(items))
+    keys = [budget_month(op["date"], days) for op in ops]
+    months, available = {}, {}
+    for key, op in zip(keys, ops):
         if op["montant"] < 0:
-            key = budget_month(op["date"], days)
             months[key] = round(months.get(key, 0) - op["montant"], 2)
-    return {"solde": account["soldes"].get("LUNCH", 0), "courant": budget_month(today, days), "mois": months}
+    for m in sorted(set(keys) | {current}):
+        # Solde à la fin du mois, retrouvé à partir du solde actuel, plus ce qui y a été dépensé.
+        end = solde - sum(op["montant"] for key, op in zip(keys, ops) if key > m)
+        available[m] = round(end + months.get(m, 0), 2)
+    return {"solde": solde, "courant": current, "mois": months, "dispo": available}
 
 
 def balances(transactions, known):

@@ -204,7 +204,7 @@ function viewGoal(){
  if(goalTab=="now"){
   const spent=cats=>sum(D.tx.filter(t=>t.month==month&&t.kind=="out"&&!t.int&&cats.includes(t.cat)));
   // Les titres-repas s'ajoutent au budget Nourriture : ce qui est dépensé, et le solde restant pour le mois en cours.
-  const food=rows.find(b=>b.montant&&/nourriture/i.test(b.nom)), r=D.repas, rs=r?r.mois[month]||0:0, extra=r?rs+(month==r.courant?r.solde:0):0;
+  const food=rows.find(b=>b.montant&&/nourriture/i.test(b.nom)), r=D.repas, rs=r?r.mois[month]||0:0, extra=r?(month==r.courant?r.dispo[month]||0:rs):0;
   return `<h1>Épargner</h1>${tabs}${monthBar()}<div class="card">${rows.filter(b=>b.montant).map(b=>{const mine=food&&b.i==food.i, total=b.montant+(mine?extra:0), s=spent(b.cats)+(mine?rs:0), over=s>total;
     return `<div class="line"><div class="row"><span>${esc(b.nom)}</span><b class="${over?"bad":"ok"}">${over?eur(s-total)+" de trop":"reste "+eur(total-s)}</b></div><div class="bar" style="width:${Math.max(2,Math.min(100,s/total*100))}%;background:var(--${over?"bad":"ok"})"></div><div class="soft">${eur(s)} sur ${eur(total)}${mine&&extra?", titres-repas compris":""}</div></div>`}).join("")||"Fixe d'abord un budget dans « Le plan »."}</div>
   ${c.virement?`<div class="card">💰 Le jour de la paie : virer <b>${eur(c.virement)}</b> vers l'épargne.</div>`:""}`}
