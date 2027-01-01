@@ -348,6 +348,10 @@ def meals_sync(user=None, password=None):
                 meals_save(m)
         raise
     with LOCK:
+        # Pluxee ne montre que les dernières opérations : on garde les plus anciennes déjà lues.
+        old, first = meals().get("tx", []), min((o["date"] for o in ops), default="")
+        if meals().get("id") == user:
+            ops = sorted(ops, key=lambda o: o["date"], reverse=True) + [o for o in old if o["date"] < first]
         meals_save({"id": user, "secret": meals_cipher(password), "soldes": soldes, "tx": ops,
                     "dernier": datetime.datetime.now().isoformat(timespec="minutes"),
                     "essai": datetime.date.today().isoformat()})
@@ -385,7 +389,9 @@ def data():
     first = min((t["date"][:7] for t in items), default=today[:7])
     months = [m for m in (core.shifted(today[:7], -n) for n in range(13)) if m >= first]
     checks = {m: lines for m in months if (lines := core.check(items, cfg, m))}
-    return {"checks": checks, "alertes": core.alerts(items, cfg, today),
+    with LOCK:
+        repas = core.meals(meals(), items, today)
+    return {"repas": repas, "checks": checks, "alertes": core.alerts(items, cfg, today),
             "hers": core.partner_costs(db["tx"].values(), cfg, items), "tx": items, "imports": db["imports"], "settings": cfg,
             "soldes": core.balances(list(db["tx"].values()), cfg["soldes"]),
             "cats": {"in": ["Salaire", "Prime", partner, "Impôts", "Autres revenus"],
@@ -453,7 +459,7 @@ def push():
     body = {"state": m["e"] - m["s"], "attributes": {
         "friendly_name": "Budget reste du mois", "unit_of_measurement": "€",
         "icon": "mdi:piggy-bank", "dernier_mois": last[-1], "historique": months, "theme": d["settings"]["theme"],
-        "budgets": [b for b in d["settings"]["budgets"] if b["montant"]],
+        "budgets": [b for b in d["settings"]["budgets"] if b["montant"]], "repas": d["repas"],
         "alertes": [{"sens": a["sens"], "texte": core.describe(a)} for a in d["alertes"]]}}
     req = urllib.request.Request(HA_API + "/states/sensor.budget_reste", json.dumps(body).encode(),
                                  {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})

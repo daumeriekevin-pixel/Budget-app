@@ -10,7 +10,7 @@ class BudgetCard extends HTMLElement {
       schema: [
         { name: "titre", selector: { text: {} } },
         { name: "vue", selector: { select: { mode: "dropdown", options: [
-          { value: "mois", label: "Reste du mois" }, { value: "budgets", label: "Budgets à tenir" } ] } } },
+          { value: "mois", label: "Reste du mois" }, { value: "budgets", label: "Budgets à tenir" }, { value: "repas", label: "Titres-repas" } ] } } },
         { name: "annee", selector: { select: { mode: "dropdown", custom_value: true, options: [
           { value: "courante", label: "Année en cours" },
           ...[2026, 2027, 2028, 2029, 2030].map((a) => ({ value: String(a), label: String(a) })) ] } } },
@@ -108,17 +108,33 @@ class BudgetCard extends HTMLElement {
         ${diff === null ? "" : `<div class="sub ${diff >= 0 ? "ok" : "bad"}">${eur(Math.abs(diff))} de ${diff >= 0 ? "moins" : "plus"} dépensé qu'en ${MONTHS[m]} ${y - 1}</div>`}
         ${cats.map(([n, v]) => `<div class="row"><span>${esc(n)}</span><b>${eur(v)}</b></div><div class="bar" style="width:${Math.max(2, (v / max) * 100)}%"></div>`).join("")}`;
     }
+    // Les titres-repas s'ajoutent au budget Nourriture : le dépensé, et le solde restant pour le mois en cours.
+    const repas = this.state?.attributes.repas, mine = (b) => /nourriture/i.test(b.nom);
+    const meal = repas?.mois[id(y)] || 0, left = repas && repas.courant === id(y) ? repas.solde : 0;
+    const gauge = (name, spent, total, note) => {
+      const over = spent > total;
+      return `<div class="row"><span>${esc(name)}</span><b class="${over ? "bad" : "ok"}">${over ? eur(spent - total) + " de trop" : "reste " + eur(total - spent)}</b></div>
+        <div class="bar" style="width:${total ? Math.max(2, Math.min(100, (spent / total) * 100)) : 2}%;background:var(--${over ? "warning" : "success"}-color)"></div>
+        <div class="of">${eur(spent)} sur ${eur(total)}${note || ""}</div>`;
+    };
+    const bank = (b) => b.cats.reduce((a, n) => a + ((data && data.c[n]) || 0), 0);
     if (this.config.vue === "budgets") {
       const list = this.state?.attributes.budgets || [];
       body = list.length ? list.map((b) => {
-        const spent = b.cats.reduce((a, n) => a + ((data && data.c[n]) || 0), 0), over = spent > b.montant;
-        return `<div class="row"><span>${esc(b.nom)}</span><b class="${over ? "bad" : "ok"}">${over ? eur(spent - b.montant) + " de trop" : "reste " + eur(b.montant - spent)}</b></div>
-          <div class="bar" style="width:${Math.max(2, Math.min(100, (spent / b.montant) * 100))}%;background:var(--${over ? "warning" : "success"}-color)"></div>
-          <div class="of">${eur(spent)} sur ${eur(b.montant)}</div>`;
+        const extra = mine(b) ? meal + left : 0;
+        return gauge(b.nom, bank(b) + (mine(b) ? meal : 0), b.montant + extra, extra ? ", titres-repas compris" : "");
       }).join("") : `<p class="none">Fixe tes budgets dans l'appli, page Épargner.</p>`;
     }
+    if (this.config.vue === "repas") {
+      const food = (this.state?.attributes.budgets || []).find(mine);
+      const cents = (v) => v.toLocaleString("fr-BE", { style: "currency", currency: "EUR" });
+      body = !repas ? `<p class="none">Connecte Pluxee dans l'appli, Réglages puis Comptes.</p>`
+        : `${repas.courant === id(y) ? `<div class="rest ok">${cents(repas.solde)}</div><div class="sub">sur la carte Pluxee</div>` : ""}
+          <div class="two"><span>Payé avec Pluxee <b>${eur(meal)}</b></span></div>
+          ${food ? gauge(food.nom, bank(food) + meal, food.montant + meal + left) + `<div class="of">Compte ${eur(bank(food))} · Pluxee ${eur(meal)}</div>` : ""}`;
+    }
     const alerts = (this.state && this.state.attributes.alertes) || [];
-    if (alerts.length && this.config.vue !== "budgets") body = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + body;
+    if (alerts.length && (this.config.vue || "mois") === "mois") body = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + body;
     this.shadowRoot.innerHTML = `<style>
       ha-card{padding:16px} .head{display:flex;align-items:center;justify-content:space-between;text-transform:capitalize;font-size:1.15em}
       button{font:inherit;color:inherit;background:none;border:1px solid var(--divider-color);border-radius:50%;width:40px;height:40px;cursor:pointer}

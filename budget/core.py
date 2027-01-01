@@ -197,6 +197,24 @@ def following(month):
     return f"{y + m // 12}-{m % 12 + 1:02d}"
 
 
+def budget_month(date, days):
+    """Le mois du budget d'une date : à partir du jour de la paie, c'est le suivant."""
+    cal = date[:7]
+    return following(cal) if cal in days and date >= days[cal] else cal
+
+
+def meals(account, items, today):
+    """Titres-repas : solde actuel et dépensé par mois de budget. None sans compte lu."""
+    if "soldes" not in account:
+        return None
+    days, months = paydays(items), {}
+    for op in account.get("tx", []):
+        if op["montant"] < 0:
+            key = budget_month(op["date"], days)
+            months[key] = round(months.get(key, 0) - op["montant"], 2)
+    return {"solde": account["soldes"].get("LUNCH", 0), "courant": budget_month(today, days), "mois": months}
+
+
 def balances(transactions, known):
     """Solde de chaque compte : le montant encodé à une date, plus les opérations qui suivent."""
     return {acc: {"montant": round(s["montant"] + sum(t["v"] for t in transactions

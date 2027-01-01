@@ -1,6 +1,6 @@
 import os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "budget"))
-import pluxee
+import core, pluxee
 
 HEADER = '''<ul><li><a href="/fr/x?type=LUNCH"><span>Repas</span><span class="balance--price">42,50 €</span></a></li>
 <li><a href="/fr/x?type=ECO"><span class="balance--price">0,00 €</span></a></li></ul>'''
@@ -28,3 +28,14 @@ class Pages(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Repas(unittest.TestCase):
+    def test_depense_par_mois_de_budget(self):
+        items = [{"kind": "in", "cat": "Salaire", "date": "2030-02-27"}]
+        account = {"soldes": {"LUNCH": 20.0}, "tx": [
+            {"date": "2030-02-26", "montant": -10.0}, {"date": "2030-02-27", "montant": -5.5},
+            {"date": "2030-03-02", "montant": -4.0}, {"date": "2030-03-01", "montant": 160.0}]}
+        self.assertEqual(core.meals(account, items, "2030-03-03"),
+                         {"solde": 20.0, "courant": "2030-03", "mois": {"2030-02": 10.0, "2030-03": 9.5}})
+        self.assertIsNone(core.meals({}, items, "2030-03-03"))
