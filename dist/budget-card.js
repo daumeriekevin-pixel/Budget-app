@@ -30,7 +30,7 @@ class BudgetCard extends HTMLElement {
         { name: "entite", selector: { entity: { domain: "sensor" } } },
         { name: "theme", selector: { select: { mode: "dropdown", options: [
           { value: "appli", label: "Comme l'appli" }, { value: "ocean", label: "Océan" },
-          { value: "foret", label: "Forêt" }, { value: "braise", label: "Braise" }, { value: "ambre", label: "Ambre" },
+          { value: "foret", label: "Forêt" }, { value: "braise", label: "Braise" }, { value: "ambre", label: "Ambre" }, { value: "aurore", label: "Aurore" },
           { value: "ha", label: "Thème Home Assistant" } ] } } },
       ],
       computeLabel: (s) => ({ titre: "Titre", vue: "Affichage", annee: "Année", mois: "Mois", entite: "Capteur", theme: "Couleurs" })[s.name],
@@ -84,6 +84,66 @@ class BudgetCard extends HTMLElement {
     if (!theme) return "";
     const [, card, ink, soft, line, ok, bad, accent] = theme[this.dark() ? "dark" : "light"];
     return `ha-card{background:${card};color:${ink};--primary-text-color:${ink};--secondary-text-color:${soft};--divider-color:${line};--success-color:${ok};--warning-color:${bad};--primary-color:${accent}}`;
+  }
+
+  // Style « Aurore » : grand montant fin, anneaux concentriques, puis la liste.
+  aurora(x) {
+    const { esc, eur, cents, m, y, data, budgets, repas, start, meal, later, alerts } = x;
+    const vue = this.config.vue || "mois";
+    const HUES = ["#b08cff", "#ff7fc4", "#4fa3ff", "#38e0d4", "#ffc94d"];
+    const rings = (items, center, label, single) => {
+      const arcs = items.slice(0, 5).map((a, i) => {
+        const r = single ? 86 : 94 - i * 12.5, w = single ? 12 : 8.5, len = 2 * Math.PI * r, p = Math.max(0, Math.min(1, a.p || 0));
+        const circle = `<circle cx="100" cy="100" r="${r}" fill="none" stroke-width="${w}"`;
+        return `${circle} stroke="#2b2740"/>` + (p ? `${circle} class="arc" stroke="${a.c}" stroke-linecap="round" stroke-dasharray="${(p * len).toFixed(1)} ${len.toFixed(1)}" transform="rotate(-90 100 100)"/>` : "");
+      }).join("");
+      return `<div class="rings"><svg viewBox="0 0 200 200" aria-hidden="true">${arcs}</svg><div><b class="${single ? "xl" : ""}">${center}</b><small>${label}</small></div></div>`;
+    };
+    const row = (n, v, color, cls) => `<div class="line"><i class="${color ? "dot" : "dot hollow"}" ${color ? `style="background:${color}"` : ""}></i><span>${esc(n)}</span><b class="${cls || ""}">${v}</b></div>`;
+    let value = "–", sub = "", warn = false, ring = "", rows = `<p class="none">Pas encore de données pour ce mois.</p>`;
+    if (vue === "budgets") {
+      if (!budgets.length) rows = `<p class="none">Fixe tes budgets dans l'appli, page Épargner.</p>`;
+      else {
+        const over = budgets.filter((b) => b.spent > b.total), color = (b, i) => (b.spent > b.total ? "#ff7a6b" : HUES[i] || "#6d6787");
+        value = over.length ? `${over.length} dépassé${over.length > 1 ? "s" : ""}` : "Tout va bien";
+        warn = over.length > 0;
+        sub = warn ? over.map((b) => `${esc(b.nom)} : ${eur(b.spent - b.total)} de trop`).join("<br>") : "aucun budget dépassé";
+        ring = rings(budgets.map((b, i) => ({ p: b.total ? b.spent / b.total : 0, c: color(b, i) })), warn ? over.length : "✓", warn ? `dépassé${over.length > 1 ? "s" : ""}` : "tout va bien");
+        rows = budgets.map((b, i) => row(b.nom, b.spent > b.total ? eur(b.spent - b.total) + " de trop" : "reste " + eur(b.total - b.spent), color(b, i), b.spent > b.total ? "bad" : "")).join("");
+      }
+    } else if (vue === "repas") {
+      if (!repas) rows = `<p class="none">Connecte Pluxee dans l'appli, Réglages puis Comptes.</p>`;
+      else if (start === undefined) rows = `<p class="none">Pas de titres-repas pour ce mois.</p>`;
+      else {
+        value = cents(start - meal); sub = "restant";
+        const pct = start ? meal / start : 0;
+        ring = rings([{ p: pct, c: HUES[0] }], Math.round(pct * 100) + " %", "dépensé", true);
+        rows = row("Au début", cents(start)) + row("Dépensé", cents(meal), HUES[0]) + row("Restant", cents(start - meal), "#2b2740")
+          + (later > 0.005 ? `<div class="sub">${cents(later)} déjà arrivés pour le mois suivant</div>` : "");
+      }
+    } else if (data) {
+      const rest = data.e - data.s, cats = Object.entries(data.c).sort((a, b) => b[1] - a[1]), total = cats.reduce((a, c) => a + c[1], 0);
+      value = eur(Math.abs(rest)); warn = rest < 0; sub = warn ? "de dépassement" : "restant";
+      if (total) ring = rings(cats.map(([, v], i) => ({ p: v / total, c: HUES[i] })), eur(data.s), "dépensés");
+      rows = cats.map(([n, v], i) => row(n, eur(v), HUES[i])).join("");
+    }
+    if (vue === "mois" && alerts.length) rows = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + rows;
+    const name = (this.config.titre || { mois: "Budget", budgets: "Budgets", repas: "Titres-repas" }[vue]).replace(/ du mois$/i, "");
+    const date = MONTHS[m] + (y === new Date().getFullYear() ? "" : " " + y);
+    this.shadowRoot.innerHTML = `<style>
+      ha-card{background:radial-gradient(320px 300px at 18% 0,rgba(106,75,255,.5),rgba(163,107,255,.16) 50%,transparent 72%),radial-gradient(260px 260px at 100% 100%,rgba(163,107,255,.22),transparent 70%),#0c0a14;color:#f6f4ff;border:1px solid #ffffff1f;border-radius:32px;overflow:hidden;padding:24px 22px;font-variant-numeric:tabular-nums}
+      .head{display:flex;align-items:center;gap:8px}
+      button{font:inherit;color:#f6f4ff;background:#ffffff12;border:1px solid #ffffff3d;border-radius:50%;width:44px;height:44px;padding:0;font-size:1.5em;line-height:1;cursor:pointer;flex-shrink:0}
+      .head .title{flex:1;width:auto;min-width:0;background:none;border:0;border-radius:8px;text-align:left;font-size:1.05em;font-weight:500}
+      .rest{font-size:3.4em;font-weight:300;letter-spacing:-.03em;line-height:1.1;margin-top:14px}.sub{color:#d4cee8}.warn{color:#ff7a6b;font-weight:600}
+      .rings{position:relative;width:220px;max-width:80%;margin:16px auto}.rings svg{display:block;width:100%}.rings div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}.rings b{font-size:1.5em;font-weight:300}.rings b.xl{font-size:2.4em}.rings small{color:#d4cee8}
+      .line{display:flex;align-items:center;gap:12px;min-height:44px;border-top:1px solid #ffffff1f}.line span{flex:1;min-width:0}.line b{white-space:nowrap;font-weight:600}
+      .dot{width:12px;height:12px;border-radius:50%;background:#6d6787;flex-shrink:0;box-sizing:border-box}.dot.hollow{background:none;border:2px solid #6d6787}
+      .bad{color:#ff7a6b}.none{color:#d4cee8}.alerts{border:1px solid #ff7a6b;border-radius:16px;padding:8px 12px;margin:4px 0 10px}.alerts div{margin:4px 0}
+      .arc{animation:arc 1.1s cubic-bezier(.25,.8,.3,1)}@keyframes arc{from{stroke-dasharray:0 999}}@media(prefers-reduced-motion:reduce){.arc{animation:none}}
+    </style>
+    <ha-card><div class="head"><button class="title" data-step="0">${esc(name)} · ${date}</button><button data-step="-1" aria-label="Mois précédent">‹</button><button data-step="1" aria-label="Mois suivant">›</button></div>
+      <div class="rest">${value}</div><div class="sub ${warn ? "warn" : ""}">${sub}</div>${ring}<div class="rows">${rows}</div></ha-card>`;
   }
 
   // Style « Ambre » : en-tête brun, montant en gras et jauges en forme de tube.
@@ -203,11 +263,12 @@ class BudgetCard extends HTMLElement {
     }
     const alerts = (this.state && this.state.attributes.alertes) || [];
     const name = this.config.theme || "appli";
-    if ((name === "appli" ? this.state?.attributes.theme : name) === "ambre") {
+    const style = name === "appli" ? this.state?.attributes.theme : name;
+    if (style === "ambre" || style === "aurore") {
       const budgets = (this.state?.attributes.budgets || []).map((b) => ({ nom: b.nom, spent: bank(b) + (mine(b) ? meal : 0), total: b.montant + (mine(b) ? meal + left : 0) }));
       const later = repas && start !== undefined && repas.courant === id(y) ? repas.solde - (start - meal) : 0;
       const cents = (v) => v.toLocaleString("fr-BE", { style: "currency", currency: "EUR" });
-      return this.amber({ esc, eur, cents, m, y, data, budgets, repas, start, meal, later, alerts });
+      return this[style === "ambre" ? "amber" : "aurora"]({ esc, eur, cents, m, y, data, budgets, repas, start, meal, later, alerts });
     }
     if (alerts.length && (this.config.vue || "mois") === "mois") body = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + body;
     this.shadowRoot.innerHTML = `<style>

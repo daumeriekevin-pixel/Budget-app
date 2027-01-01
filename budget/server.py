@@ -94,7 +94,7 @@ def check_settings(new):
         if not (acc in core.BALANCES and isinstance(b, dict) and isinstance(b.get("montant"), (int, float))
                 and isinstance(b.get("date"), str)):
             raise ValueError("Solde incorrect.")
-    if out["theme"] not in ("ocean", "foret", "braise", "ambre"):
+    if out["theme"] not in ("ocean", "foret", "braise", "ambre", "aurore"):
         out["theme"] = base["theme"]
     if out["partage"] not in ("salaires", "moitie"):
         out["partage"] = base["partage"]
