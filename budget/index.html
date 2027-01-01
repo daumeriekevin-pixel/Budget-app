@@ -14,7 +14,10 @@ button:disabled{opacity:.25}
 .big{text-align:center}.big .v{font-size:46px;font-weight:800;margin:4px 0}.ok{color:var(--ok)}.bad{color:var(--bad)}.soft{color:var(--soft);font-size:15px}
 .two{display:flex;gap:10px}.two .card{flex:1;text-align:center;margin:0}.two b{font-size:23px;display:block}
 .cat{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 2px}
-.row{display:flex;justify-content:space-between;gap:10px}.bar{height:8px;border-radius:8px;background:var(--blue);margin-top:6px}
+.row{display:flex;justify-content:space-between;gap:10px}.bar{height:8px;margin-top:6px}.bar::before{content:"";display:block;height:100%;width:var(--w);border-radius:8px;background:var(--fill,var(--blue))}
+.info .row{align-items:center;gap:0}.info{padding:4px 2px 12px}.info .bar{margin-top:0}.plain{border:0;background:none;padding:10px 0;text-align:left;min-height:44px}.amt{flex:1;text-align:right;white-space:nowrap}
+.i{flex-shrink:0;width:44px;height:44px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center}.i span{width:24px;height:24px;line-height:20px;border:2px solid var(--blue);border-radius:50%;color:var(--blue);font-size:15px;font-weight:700;text-align:center}.i.on span{background:var(--blue);color:var(--on)}
+.bubble{display:flex;flex-direction:column;gap:8px;margin:10px 0;padding:12px 14px;border:1px solid var(--blue);border-radius:14px;background:var(--bg);font-size:16px}.bubble .row span{min-width:0;overflow-wrap:anywhere}.bubble b{white-space:nowrap}
 .line{padding:10px 0 10px 12px;border-bottom:1px solid var(--line);font-size:16px}
 .line select{font-size:15px;margin-top:4px;padding:6px;border-radius:8px;background:var(--card);border:1px solid var(--line);max-width:100%}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex}
@@ -42,10 +45,18 @@ label{display:block;margin:14px 0 4px;font-size:15px;color:var(--soft)}input[typ
 .alert{display:block;width:100%;text-align:left}.xbox input[type=number],select.full{font:inherit;font-size:16px;width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .budget{display:flex;justify-content:space-between;align-items:center;gap:8px}.steps{display:flex;align-items:center;gap:4px}.step{width:44px;height:44px;border:1px solid var(--blue);border-radius:12px;background:none;font-size:22px}.val{min-width:58px;text-align:center}
 .two .btn2,.btn2{border:1px solid var(--blue);background:none;border-radius:12px;padding:10px 12px;font-size:15px;margin-top:8px}.check{display:flex;gap:10px;align-items:center}.check div{flex:1}
+:root[data-theme=ambre]{color-scheme:dark;--bg:#0b0b0d;--card:#171516;--ink:#f7f3f0;--soft:#b3a9a4;--line:#3a3432;--ok:#5dbb94;--bad:#ff7f73;--blue:#e9ae8c;--on:#2a1d18;--head:linear-gradient(135deg,#3a2720,#2a1d18);--glass:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.7) 25%,rgba(255,255,255,.05) 50%,rgba(40,20,10,.3))}
+[data-theme=ambre] .card{border-radius:24px}[data-theme=ambre] .big{background:var(--head);border-color:#6e4b3b}[data-theme=ambre] .big .v.ok{color:var(--ink)}
+[data-theme=ambre] .bar{height:14px;margin-top:8px;border-radius:14px;padding:2px;background:linear-gradient(180deg,#a79f9b,#fbf8f6 30%,#eae4e0 58%,#9f9692);box-shadow:inset 0 2px 4px rgba(0,0,0,.35),0 3px 6px rgba(0,0,0,.4)}[data-theme=ambre] .info .bar{margin-top:0}
+[data-theme=ambre] .bar::before{width:100%;--x:var(--w);clip-path:inset(0 calc(100% - var(--x)) 0 0 round 14px);background:var(--glass),linear-gradient(90deg,#5dbb94,#f0b063 50%,#e8645a);animation:fill 1.2s cubic-bezier(.25,.8,.3,1)}
+[data-theme=ambre] .rel::before{--x:calc(var(--w)*.86)}[data-theme=ambre] .flat::before{background:var(--glass),#d98d66}
+[data-theme=ambre] .bubble{background:var(--head);border-color:#a8735a;border-radius:18px;box-shadow:0 6px 14px rgba(0,0,0,.45)}[data-theme=ambre] .bubble>div:first-child:not(.row){color:var(--blue);padding-bottom:8px;border-bottom:1px solid #6e4b3b}
+[data-theme=ambre] .i span{border-width:1.5px;line-height:21px}
+@keyframes fill{from{clip-path:inset(0 100% 0 0 round 14px)}}@media(prefers-reduced-motion:reduce){.bar::before{animation:none!important}}
 </style></head><body><main id="app"><p>Chargement…</p></main>
 <nav><button data-p="month" class="on"><span>🏠</span>Le mois</button><button data-p="two"><span>🤝</span>À deux</button><button data-p="compare"><span>📊</span>Avant / après</button><button data-p="goal"><span>🐷</span>Épargner</button><button data-p="add"><span>➕</span>Ajouter</button><button data-p="set"><span>⚙️</span>Réglages</button></nav>
 <script>
-let D, page="month", month, open=null, message="";
+let D, page="month", month, open=null, tip=null, message="";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const ACC={bnp:"BNP",commun:"compte commun",revolut:"Revolut"};
@@ -76,11 +87,22 @@ function carry(){
  if(!used.length||missing.length) return {missing};
  const ops=D.tx.filter(t=>used.includes(t.acc)), end=used.reduce((a,k)=>a+D.soldes[k].montant,0)-signed(ops.filter(t=>t.month>month));
  return {end, before:end-signed(ops.filter(t=>t.month==month))}}
+const ABOUT={"Courses":"Supermarchés, boulangeries et alimentation.","Restos et sorties":"Restaurants, livraisons et loisirs.","Maison et brico":"Bricolage, chauffage et entretien.","Carburant et trajets":"Carburant, parking et transports.","Assurances":"Les contrats d'assurance.","Énergie et eau":"Électricité, gaz et eau.","Taxes":"Impôts et taxes.","Achats":"Magasins et achats en ligne.","Santé":"Médecins, pharmacie et mutuelle.","Loyer":"Le loyer de la maison.","Prêts":"Remboursements de prêts.","Frais bancaires":"Frais de compte et de carte.","Télécom":"Téléphones et internet.","Abonnements":"Services payés chaque mois.","Particuliers et autres":"Virements à des personnes, et tout ce que l'app n'a pas su ranger."};
+// Info-bulle : où l'argent de la catégorie est parti, par bénéficiaire.
+function bubble(name,list){
+ const by={}; list.forEach(t=>{const x=by[t.label]??={v:0,n:0}; x.v+=t.amount; x.n++});
+ const all=Object.entries(by).sort((a,b)=>b[1].v-a[1].v), top=all.slice(0,5), more=all.slice(5);
+ const row=(n,v)=>`<div class="row"><span>${n}</span><b>${eur(v)}</b></div>`;
+ const own=list.filter(t=>!t.int), com=sum(own.filter(isCommon)), per=sum(own)-com;
+ const share=!own.length?"":Math.abs(per)<.005?"Commun":Math.abs(com)<.005?"Perso":`Commun ${eur(com)} · Perso ${eur(per)}`;
+ return `<div class="bubble">${ABOUT[name]?`<div>${ABOUT[name]}</div>`:""}${top.map(([n,x])=>row(esc(n)+(x.n>1?` <small>× ${x.n}</small>`:""),x.v)).join("")}${more.length?row(`${more.length} autre${more.length>1?"s":""}`,more.reduce((a,[,x])=>a+x.v,0)):""}${share?`<div class="soft">${share}</div>`:""}</div>`}
 function viewMonth(){
  const l=scoped().filter(t=>t.month==month), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
  const c=carry(), rest=c.missing?sum(i)-sum(o):c.end, other=c.missing?0:c.end-c.before-sum(i.filter(t=>!t.sav))+sum(o), cats=Object.entries(byCat(o)).sort((a,b)=>b[1]-a[1]), max=cats[0]?.[1]||1;
  const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div>${kind=="out"&&!t.int?`<button class="tag ${isCommon(t)?"on":""}" data-com="${esc(t.id)}" aria-pressed="${isCommon(t)}">${isCommon(t)?"Commun":"Perso"}</button>`:""}<div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div>${t.int?"":`<select data-id="${esc(t.id)}" data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>`}</div>`).join("");
- const block=(key,title,value,width,list,kind)=>`<button class="cat" data-c="${esc(key)}"><div class="row"><span>${esc(title)}</span><b>${eur(value)}</b></div>${width?`<div class="bar" style="width:${width}%"></div>`:""}</button>${open==key?lines(list,kind):""}`;
+ const bar=w=>w?`<div class="bar rel" style="--w:${w}%"></div>`:"";
+ const block=(key,title,value,width,list,kind)=>(kind=="in"?`<button class="cat" data-c="${esc(key)}"><div class="row"><span>${esc(title)}</span><b>${eur(value)}</b></div></button>`
+  :`<div class="cat info"><div class="row"><button class="plain" data-c="${esc(key)}" aria-expanded="${open==key}">${esc(title)}</button><button class="i ${tip==key?"on":""}" data-tip="${esc(key)}" aria-label="Info sur ${esc(title)}" aria-expanded="${tip==key}"><span>i</span></button><button class="plain amt" data-c="${esc(key)}" tabindex="-1" aria-hidden="true"><b>${eur(value)}</b></button></div>${bar(width)}</div>${tip==key?bubble(title,list):""}`)+(open==key?lines(list,kind):"");
  const title=!c.missing?(rest>=0?"Il vous reste":"Vous êtes à découvert"):view=="all"?(rest>=0?"Il vous reste":"Vous avez dépensé en trop"):(rest>=0?"En plus ce mois-ci":"En moins ce mois-ci");
  return banner()+views()+balance()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div>${c.missing
    ?`<div class="soft">Sans le reste du mois précédent. Pour l'ajouter, encodez le solde : ${c.missing.map(a=>VIEWS[a]).join(", ")} (dans ⚙️ Réglages).</div>`
@@ -206,7 +228,7 @@ function viewGoal(){
   // Les titres-repas s'ajoutent au budget Nourriture : ce qui est dépensé, et le solde restant pour le mois en cours.
   const food=rows.find(b=>b.montant&&/nourriture/i.test(b.nom)), r=D.repas, rs=r?r.mois[month]||0:0, extra=r?(month==r.courant?r.dispo[month]||0:rs):0;
   return `<h1>Épargner</h1>${tabs}${monthBar()}<div class="card">${rows.filter(b=>b.montant).map(b=>{const mine=food&&b.i==food.i, total=b.montant+(mine?extra:0), s=spent(b.cats)+(mine?rs:0), over=s>total;
-    return `<div class="line"><div class="row"><span>${esc(b.nom)}</span><b class="${over?"bad":"ok"}">${over?eur(s-total)+" de trop":"reste "+eur(total-s)}</b></div><div class="bar" style="width:${Math.max(2,Math.min(100,s/total*100))}%;background:var(--${over?"bad":"ok"})"></div><div class="soft">${eur(s)} sur ${eur(total)}${mine&&extra?", titres-repas compris":""}</div></div>`}).join("")||"Fixe d'abord un budget dans « Le plan »."}</div>
+    return `<div class="line"><div class="row"><span>${esc(b.nom)}</span><b class="${over?"bad":"ok"}">${over?eur(s-total)+" de trop":"reste "+eur(total-s)}</b></div><div class="bar" style="--w:${Math.max(2,Math.min(100,s/total*100))}%;--fill:var(--${over?"bad":"ok"})"></div><div class="soft">${eur(s)} sur ${eur(total)}${mine&&extra?", titres-repas compris":""}</div></div>`}).join("")||"Fixe d'abord un budget dans « Le plan »."}</div>
   ${c.virement?`<div class="card">💰 Le jour de la paie : virer <b>${eur(c.virement)}</b> vers l'épargne.</div>`:""}`}
  const info=(n,sub,v)=>`<div class="line row"><div>${esc(n)}<div class="soft">${sub}</div></div><b>≈ ${eur(v)}</b></div>`;
  const fixed=c.charges.filter(x=>!x.mois).reduce((a,x)=>a+x.montant,0);
@@ -226,7 +248,7 @@ function viewTwo(){
  // Sa participation : ses versements, moins ce qu'on lui a rendu, plus ce qu'elle a payé de son côté.
  const hers=sum(real.filter(t=>t.kind=="in"&&t.cat==her))-sum(real.filter(t=>t.kind=="out"&&t.cat=="Versé à "+her))+added+fromHer, mine=total-hers;
  const due=total/2, gap=due-hers, pct=v=>total?Math.max(0,Math.min(100,Math.round(v/total*100))):0;
- const who=(n,paid,share)=>`<div class="line"><div class="row"><span><b>${esc(n)}</b></span><b>${eur(paid)} · ${pct(paid)} %</b></div><div class="bar" style="width:${Math.max(2,pct(paid))}%"></div><div class="soft">Sa juste part : ${eur(share)} (${pct(share)} %)</div></div>`;
+ const who=(n,paid,share)=>`<div class="line"><div class="row"><span><b>${esc(n)}</b></span><b>${eur(paid)} · ${pct(paid)} %</b></div><div class="bar flat" style="--w:${Math.max(2,pct(paid))}%"></div><div class="soft">Sa juste part : ${eur(share)} (${pct(share)} %)</div></div>`;
  const cats=Object.entries(byCat([...list,...own])).sort((a,b)=>b[1]-a[1]);
  const names=[...new Set([...D.cats.out,...c.communes])].filter(n=>!n.startsWith("Versé à "));
  const m=months(),i=m.indexOf(month);
@@ -255,7 +277,7 @@ function twoClick(b){if(!D)return; const c=D.settings;
  if(b.id=="addextra"){const label=$("#x_label").value.trim(), montant=number($("#x_amount").value);
   if(label&&montant>0) keep({extras:[...c.extras,{mois:month,label,montant}]}); return true}
 }
-const THEMES={ocean:["Océan","#38bdf8"],foret:["Forêt","#10b981"],braise:["Braise","#f97316"]};
+const THEMES={ocean:["Océan","#38bdf8"],foret:["Forêt","#10b981"],braise:["Braise","#f97316"],ambre:["Ambre","linear-gradient(90deg,#5dbb94,#f0b063 50%,#e8645a)"]};
 const paint=t=>document.documentElement.dataset.theme=t;
 const colors=c=>`<div class="themes">${Object.entries(THEMES).map(([k,[n,col]])=>`<button data-theme-key="${k}" class="${k==c.theme?"on":""}"><i style="background:${col}"></i>${n}</button>`).join("")}</div>`;
 function viewSet(){const c=D.settings;
@@ -357,7 +379,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)
  if(b.hasAttribute("data-unmove"))return b.closest(".moved").remove();
  if(b.hasAttribute("data-delcat"))return b.closest(".cbox").remove();
  if(b.id=="save")return saveSettings(collect()); if(b.id=="newcat")return $("#cats").insertAdjacentHTML("beforeend",catBox("",[],true));
- if(b.dataset.p){page=b.dataset.p;message="";scrollTo(0,0)} if(b.dataset.m)month=b.dataset.m; if(b.dataset.v){view=b.dataset.v;open=null;try{localStorage.setItem("vue",view)}catch{}} if(b.dataset.c)open=open==b.dataset.c?null:b.dataset.c; draw()});
+ if(b.dataset.p){page=b.dataset.p;message="";scrollTo(0,0)} if(b.dataset.m)month=b.dataset.m; if(b.dataset.v){view=b.dataset.v;open=null;try{localStorage.setItem("vue",view)}catch{}} if(b.dataset.tip)tip=tip==b.dataset.tip?null:b.dataset.tip; if(b.dataset.c)open=open==b.dataset.c?null:b.dataset.c; draw()});
 document.addEventListener("change",async e=>{const t=e.target;
  if(t.dataset.bankslot!==undefined)return bankCall("slot",{cle:t.dataset.bankslot,slot:t.value});
  if(t.dataset.slot)return send(t.files,t.dataset.slot);

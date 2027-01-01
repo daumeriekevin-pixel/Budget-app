@@ -30,7 +30,7 @@ class BudgetCard extends HTMLElement {
         { name: "entite", selector: { entity: { domain: "sensor" } } },
         { name: "theme", selector: { select: { mode: "dropdown", options: [
           { value: "appli", label: "Comme l'appli" }, { value: "ocean", label: "Océan" },
-          { value: "foret", label: "Forêt" }, { value: "braise", label: "Braise" },
+          { value: "foret", label: "Forêt" }, { value: "braise", label: "Braise" }, { value: "ambre", label: "Ambre" },
           { value: "ha", label: "Thème Home Assistant" } ] } } },
       ],
       computeLabel: (s) => ({ titre: "Titre", vue: "Affichage", annee: "Année", mois: "Mois", entite: "Capteur", theme: "Couleurs" })[s.name],
@@ -84,6 +84,57 @@ class BudgetCard extends HTMLElement {
     if (!theme) return "";
     const [, card, ink, soft, line, ok, bad, accent] = theme[this.dark() ? "dark" : "light"];
     return `ha-card{background:${card};color:${ink};--primary-text-color:${ink};--secondary-text-color:${soft};--divider-color:${line};--success-color:${ok};--warning-color:${bad};--primary-color:${accent}}`;
+  }
+
+  // Style « Ambre » : en-tête brun, montant en gras et jauges en forme de tube.
+  amber(x) {
+    const { esc, eur, cents, m, y, data, budgets, repas, start, meal, later, alerts } = x;
+    const vue = this.config.vue || "mois";
+    const tube = (p) => `<div class="tube"><i style="clip-path:inset(0 ${(100 - Math.max(0, Math.min(100, p))).toFixed(1)}% 0 0 round 99px)"></i></div>`;
+    const row = (n, v, p, cls) => `<div class="line"><div class="row"><span>${esc(n)}</span><b class="${cls || ""}">${v}</b></div>${p === undefined ? "" : tube(p)}</div>`;
+    let value = "–", sub = "", warn = false, rows = `<p class="none">Pas encore de données pour ce mois.</p>`;
+    if (vue === "budgets") {
+      const over = budgets.filter((b) => b.spent > b.total);
+      value = over.length ? `${over.length} dépassé${over.length > 1 ? "s" : ""}` : "Tout va bien";
+      warn = over.length > 0;
+      sub = warn ? over.map((b) => `${esc(b.nom)} : ${eur(b.spent - b.total)} de trop`).join("<br>") : "aucun budget dépassé";
+      rows = budgets.map((b) => b.spent > b.total ? row(b.nom, eur(b.spent - b.total) + " de trop", 100, "bad")
+        : row(b.nom, "reste " + eur(b.total - b.spent), b.total ? (b.spent / b.total) * 100 : 0, "left")).join("");
+      if (!budgets.length) { value = "–"; sub = ""; rows = `<p class="none">Fixe tes budgets dans l'appli, page Épargner.</p>`; }
+    } else if (vue === "repas") {
+      if (!repas) rows = `<p class="none">Connecte Pluxee dans l'appli, Réglages puis Comptes.</p>`;
+      else if (start === undefined) rows = `<p class="none">Pas de titres-repas pour ce mois.</p>`;
+      else {
+        value = cents(start - meal); sub = "restant";
+        rows = row("Au début", cents(start)) + row("Dépensé", cents(meal), start ? (meal / start) * 100 : 0)
+          + (later > 0.005 ? `<div class="sub">${cents(later)} déjà arrivés pour le mois suivant</div>` : "");
+      }
+    } else if (data) {
+      const rest = data.e - data.s, cats = Object.entries(data.c), max = Math.max(1, ...cats.map((c) => c[1]));
+      value = eur(Math.abs(rest)); warn = rest < 0; sub = warn ? "de dépassement" : "restant";
+      rows = cats.map(([n, v]) => row(n, eur(v), (v / max) * 86)).join("");
+    }
+    if (vue === "mois" && alerts.length) rows = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + rows;
+    const name = (this.config.titre || { mois: "Budget", budgets: "Budgets", repas: "Titres-repas" }[vue]).replace(/ du mois$/i, "");
+    const date = MONTHS[m] + (y === new Date().getFullYear() ? "" : " " + y);
+    const icon = vue === "mois" ? `<path d="M8.5 14 14 9l5.500 5v5.500h-11z" fill="none" stroke="#e9ae8c" stroke-width="1.5" stroke-linejoin="round"/>` : `<circle cx="14" cy="14" r="4.500" fill="#e9ae8c"/>`;
+    this.shadowRoot.innerHTML = `<style>
+      ha-card{background:#171516;color:#f7f3f0;border:1px solid #2e2a29;border-radius:24px;overflow:hidden}
+      .top{background:linear-gradient(135deg,#3a2720,#2a1d18);border-bottom:1px solid #6e4b3b;padding:14px 20px 18px}
+      .head{display:flex;align-items:center;gap:4px}.head svg{flex-shrink:0;margin-right:6px}
+      button{font:inherit;color:#e9ae8c;background:none;border:0;width:40px;height:44px;padding:0;font-size:1.5em;cursor:pointer;flex-shrink:0}
+      .head .title{flex:1;width:auto;min-width:0;color:#f7f3f0;font-size:1.05em;text-align:left}
+      .rest{font-size:2.5em;line-height:1.2;font-weight:800;margin-top:4px}.sub{color:#b3a9a4;font-size:.9em}.warn{color:#ff7f73}
+      .rows{padding:18px 20px 22px;display:flex;flex-direction:column;gap:16px}.row{display:flex;justify-content:space-between;gap:10px}.row b{white-space:nowrap}
+      .left{color:#e9ae8c}.bad{color:#ff7f73}.none{color:#b3a9a4;margin:0}
+      .alerts{border:1px solid #ff7f73;border-radius:14px;padding:8px 12px}.alerts div{margin:4px 0}
+      .tube{position:relative;height:14px;margin-top:8px;border-radius:99px;background:linear-gradient(180deg,#a79f9b,#fbf8f6 30%,#eae4e0 58%,#9f9692);box-shadow:inset 0 2px 4px rgba(0,0,0,.35),0 3px 6px rgba(0,0,0,.4)}
+      .tube i{position:absolute;inset:2px;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.7) 25%,rgba(255,255,255,.05) 50%,rgba(40,20,10,.3)),linear-gradient(90deg,#5dbb94,#f0b063 50%,#e8645a);animation:fill 1.2s cubic-bezier(.25,.8,.3,1)}
+      @keyframes fill{from{clip-path:inset(0 100% 0 0 round 99px)}}@media(prefers-reduced-motion:reduce){.tube i{animation:none}}
+    </style>
+    <ha-card><div class="top"><div class="head"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.500" fill="none" stroke="#e9ae8c" stroke-width="1.5"/>${icon}</svg>
+      <button class="title" data-step="0">${esc(name)} · ${date}</button><button data-step="-1" aria-label="Mois précédent">‹</button><button data-step="1" aria-label="Mois suivant">›</button></div>
+      <div class="rest">${value}</div><div class="sub ${warn ? "warn" : ""}">${sub}</div></div><div class="rows">${rows}</div></ha-card>`;
   }
 
   connectedCallback() { CARDS.add(this); this.render(); }
@@ -151,6 +202,13 @@ class BudgetCard extends HTMLElement {
       }
     }
     const alerts = (this.state && this.state.attributes.alertes) || [];
+    const name = this.config.theme || "appli";
+    if ((name === "appli" ? this.state?.attributes.theme : name) === "ambre") {
+      const budgets = (this.state?.attributes.budgets || []).map((b) => ({ nom: b.nom, spent: bank(b) + (mine(b) ? meal : 0), total: b.montant + (mine(b) ? meal + left : 0) }));
+      const later = repas && start !== undefined && repas.courant === id(y) ? repas.solde - (start - meal) : 0;
+      const cents = (v) => v.toLocaleString("fr-BE", { style: "currency", currency: "EUR" });
+      return this.amber({ esc, eur, cents, m, y, data, budgets, repas, start, meal, later, alerts });
+    }
     if (alerts.length && (this.config.vue || "mois") === "mois") body = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + body;
     this.shadowRoot.innerHTML = `<style>
       ha-card{padding:16px} .head{display:flex;align-items:center;justify-content:space-between;text-transform:capitalize;font-size:1.15em}
