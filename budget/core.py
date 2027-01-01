@@ -80,8 +80,13 @@ def category(label, cfg):
     return OTHER
 
 
+TRANSFERS = {"perso": "Virement entre tes comptes", "commun": "Virement avec le compte commun",
+             "epargne": "Épargne commune"}
+
+
 def classify(t, cfg):
-    """Renvoie (sens, catégorie) ou None pour un virement entre tes propres comptes."""
+    """Renvoie (sens, catégorie), ou ("transfer", autre côté) pour un virement entre vos comptes.
+    L'autre côté vaut "perso", "commun" ou "epargne" (l'épargne du compte commun)."""
     up, v, acc = t["label"].upper(), t["v"], t["acc"]
     mine = has([n for n in cfg["mes_noms"] if n.strip()], up)
     partner = (t["iban"] and t["iban"] in {iban(i) for i in cfg["partenaire_ibans"]}) \
@@ -93,7 +98,7 @@ def classify(t, cfg):
     if acc == "bnp":
         if v > 0:
             if own:
-                return None
+                return "transfer", "commun" if mine and partner else "perso"
             if partner:
                 return "in", name
             if has([n for n in cfg["employeur"] if n.strip()], up):
@@ -102,14 +107,14 @@ def classify(t, cfg):
                 return "in", "Impôts"
             return "in", "Autres revenus"
         if mine:
-            return None
+            return "transfer", "commun" if partner else "perso"
         return "out", ("Versé à " + name) if partner else category(up, cfg)
     if acc == "commun":
-        if "COMPTE D" in up or mine and not partner:
-            return None
         # Un virement « toi & partenaire » est un mouvement entre le compte et son épargne.
-        if mine and partner:
-            return None
+        if "COMPTE D" in up or mine and partner:
+            return "transfer", "epargne"
+        if mine:
+            return "transfer", "perso"
         if partner:
             return ("in", name) if v > 0 else ("out", "Versé à " + name)
         return "out", category(up, cfg)
@@ -118,9 +123,9 @@ def classify(t, cfg):
     if t["type"] == "REVX_TRANSFER" or "INVEST" in up:
         return "out", "Investissement"
     if t["type"] == "Ajout de fonds":
-        return None if mine else ("in", "Autres revenus")
+        return ("transfer", "perso") if mine else ("in", "Autres revenus")
     if mine or partner:
-        return None
+        return "transfer", "commun" if partner else "perso"
     cat = category(up, cfg)
     return "out", cat
 
@@ -143,10 +148,14 @@ def following(month):
 def view(transactions, cfg):
     items = []
     for t in transactions:
-        res = classify(t, cfg)
-        if not res:
+        kind, cat = classify(t, cfg)
+        if kind == "transfer":
+            if not t["v"]:
+                continue
+            items.append({"id": t["id"], "acc": t["acc"], "date": t["date"], "label": t["label"],
+                          "amount": round(abs(t["v"]), 2), "kind": "in" if t["v"] > 0 else "out",
+                          "cat": TRANSFERS[cat], "int": cat})
             continue
-        kind, cat = res
         cat = cfg["corrections"].get(kind + "|" + t["label"].upper(), cat)
         amount = t["v"] if kind == "in" else -t["v"]
         if t["acc"] == "commun" and cat.startswith("Versé à "):
@@ -169,6 +178,8 @@ def history(items, months=36, top=8):
     """Résumé par mois pour la carte Home Assistant."""
     out = {}
     for t in items:
+        if t.get("int"):
+            continue
         m = out.setdefault(t["month"], {"e": 0, "s": 0, "c": {}})
         if t["kind"] == "in":
             m["e"] += t["amount"]

@@ -21,6 +21,7 @@ nav button.on{color:var(--blue);font-weight:700}
 .btn{display:block;text-align:center;background:var(--blue);color:#fff;border-radius:18px;padding:26px;font-size:21px;font-weight:700}
 label{display:block;margin:10px 0 2px;font-size:16px}input[type=text],textarea{font:inherit;font-size:16px;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .save{width:100%;border:0;margin:8px 0}
+.views{display:flex;gap:6px;margin:10px 0;overflow-x:auto}.views button{flex:1 0 auto;padding:8px 12px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-size:15px}.views button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .drop{outline:3px dashed var(--blue)}
 </style></head><body><main id="app"><p>Chargement…</p></main>
 <nav><button data-p="month" class="on"><span>🏠</span>Le mois</button><button data-p="compare"><span>📊</span>Avant / après</button><button data-p="add"><span>➕</span>Ajouter</button><button data-p="set"><span>⚙️</span>Réglages</button></nav>
@@ -31,31 +32,37 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const eur=v=>v.toLocaleString("fr-BE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 const name=m=>new Date(m+"-15").toLocaleDateString("fr-BE",{month:"long",year:"numeric"});
 const sum=l=>l.reduce((a,t)=>a+t.amount,0);
+const VIEWS={all:"Tout",perso:"Perso",commun:"Commun",bnp:"BNP",revolut:"Revolut"};
+let view="all"; try{const v=localStorage.getItem("vue");if(VIEWS[v])view=v}catch{}
+// Les virements entre comptes ne comptent que s'ils sortent de ce que l'on regarde.
+const scoped=()=>D.tx.filter(t=>view=="all"?!t.int:view=="perso"?t.acc!="commun"&&t.int!="perso":t.acc==view);
+const views=()=>`<div class="views">${Object.entries(VIEWS).map(([k,v])=>`<button data-v="${k}" class="${k==view?"on":""}">${v}</button>`).join("")}</div>`;
 const months=()=>[...new Set(D.tx.map(t=>t.month))].sort();
 const byCat=l=>l.reduce((o,t)=>(o[t.cat]=(o[t.cat]||0)+t.amount,o),{});
-async function load(){const r=await fetch("api/data"); if(!r.ok){$("#app").innerHTML=`<div class="card big">⚠️ ${esc((await r.json()).error)}</div>`;D=null;return} D=await r.json(); if(!month) month=[...new Set(D.tx.filter(t=>t.kind=="out").map(t=>t.month))].sort().pop()||months().pop(); draw()}
+async function load(){const r=await fetch("api/data"); if(!r.ok){$("#app").innerHTML=`<div class="card big">⚠️ ${esc((await r.json()).error)}</div>`;D=null;return} D=await r.json(); if(!month) month=[...new Set(D.tx.filter(t=>t.kind=="out"&&!t.int).map(t=>t.month))].sort().pop()||months().pop(); draw()}
 function period(m){const d=D.tx.filter(t=>t.month==m).map(t=>t.date).sort(), f=x=>x.slice(8)+"/"+x.slice(5,7);
  return d.length?`du ${f(d[0])} au ${f(d[d.length-1])}`:""}
 function monthBar(){const m=months(),i=m.indexOf(month);
  return `<div class="month"><button data-m="${m[i-1]||""}" ${i<1?"disabled":""} aria-label="Mois précédent">‹</button><b>${name(month)}<small style="display:block;text-align:center;font-size:13px;font-weight:400;text-transform:none">${period(month)}</small></b><button data-m="${m[i+1]||""}" ${i>=m.length-1?"disabled":""} aria-label="Mois suivant">›</button></div>`}
 function viewMonth(){
- const l=D.tx.filter(t=>t.month==month), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
+ const l=scoped().filter(t=>t.month==month), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
  const rest=sum(i)-sum(o), cats=Object.entries(byCat(o)).sort((a,b)=>b[1]-a[1]), max=cats[0]?.[1]||1;
- const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div><select data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select></div>`).join("");
+ const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div>${t.int?"":`<select data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>`}</div>`).join("");
  const block=(key,title,value,width,list,kind)=>`<button class="cat" data-c="${esc(key)}"><div class="row"><span>${esc(title)}</span><b>${eur(value)}</b></div>${width?`<div class="bar" style="width:${width}%"></div>`:""}</button>${open==key?lines(list,kind):""}`;
- return monthBar()+`<div class="card big"><div>${rest>=0?"Il vous reste":"Vous avez dépensé en trop"}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div></div>
+ const title=view=="all"?(rest>=0?"Il vous reste":"Vous avez dépensé en trop"):(rest>=0?"En plus ce mois-ci":"En moins ce mois-ci");
+ return views()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div></div>
  <div class="two"><div class="card">Rentré<b class="ok">${eur(sum(i))}</b></div><div class="card">Dépensé<b>${eur(sum(o))}</b></div></div>
  <h2>Où est parti l'argent ?</h2><div class="card">${cats.map(([c,v])=>block("o"+c,c,v,Math.max(2,v/max*100),o.filter(t=>t.cat==c),"out")).join("")||"Rien ce mois-ci."}</div>
  <h2>D'où vient l'argent ?</h2><div class="card">${Object.entries(byCat(i)).map(([c,v])=>block("i"+c,c,v,0,i.filter(t=>t.cat==c),"in")).join("")||"Rien ce mois-ci."}</div>`}
 function viewCompare(){
- const today=new Date().toISOString().slice(0,7), done=months().filter(m=>m<today&&D.tx.some(t=>t.kind=="out"&&t.month==m));
+ const today=new Date().toISOString().slice(0,7), all=scoped(), done=months().filter(m=>m<today&&all.some(t=>t.kind=="out"&&t.month==m));
  const prev=m=>(+m.slice(0,4)-1)+m.slice(4), year=today.slice(0,4);
  const now=done.filter(m=>m.startsWith(year)&&done.includes(prev(m)));
- if(!now.length) return `<h1>${year} comparé à ${year-1}</h1><div class="card big">Quand un mois de ${year} sera terminé, ajoutez ses fichiers pour voir ce que vous gagnez.</div>`;
- const before=now.map(prev), pick=(ms)=>D.tx.filter(t=>t.kind=="out"&&ms.includes(t.month));
+ if(!now.length) return views()+`<h1>${year} comparé à ${year-1}</h1><div class="card big">Quand un mois de ${year} sera terminé, ajoutez ses fichiers pour voir ce que vous gagnez.</div>`;
+ const before=now.map(prev), pick=(ms)=>all.filter(t=>t.kind=="out"&&ms.includes(t.month));
  const a=byCat(pick(before)),b=byCat(pick(now)), gain=sum(pick(before))-sum(pick(now));
  const rows=[...new Set([...Object.keys(a),...Object.keys(b)])].map(c=>[c,(a[c]||0)-(b[c]||0),a[c]||0,b[c]||0]).sort((x,y)=>y[1]-x[1]);
- return `<h1>${year} comparé à ${year-1}</h1><div class="card big"><div>${gain>=0?"Vous avez économisé":"Vous dépensez en plus"}</div><div class="v ${gain>=0?"ok":"bad"}">${eur(Math.abs(gain))}</div><div class="soft">${now.length} mois comparé(s), jusqu'à ${name(now.at(-1))}. Ajoutez bien les 3 fichiers pour chaque mois.</div></div>
+ return views()+`<h1>${year} comparé à ${year-1}</h1><div class="card big"><div>${gain>=0?"Vous avez économisé":"Vous dépensez en plus"}</div><div class="v ${gain>=0?"ok":"bad"}">${eur(Math.abs(gain))}</div><div class="soft">${now.length} mois comparé(s), jusqu'à ${name(now.at(-1))}. Ajoutez bien les 3 fichiers pour chaque mois.</div></div>
  <div class="card">${rows.map(([c,g,x,y])=>`<div class="line"><div class="row"><span>${esc(c)}</span><b class="${g>=0?"ok":"bad"}">${g>=0?"👍 gagné":"👎 en plus"} ${eur(Math.abs(g))}</b></div><div class="soft">${year-1} : ${eur(x)} → ${year} : ${eur(y)}</div></div>`).join("")}</div>`}
 function viewAdd(){
  const acc={bnp:"BNP",revolut:"Revolut perso",commun:"Compte commun"};
@@ -89,7 +96,7 @@ async function send(files){
  message=out.join("<br>"); month=null; await load()}
 document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)return;
  if(b.id=="save")return saveSettings(collect()); if(b.id=="newcat")return $("#cats").insertAdjacentHTML("beforeend",catBox("",[]));
- if(b.dataset.p){page=b.dataset.p;message="";scrollTo(0,0)} if(b.dataset.m)month=b.dataset.m; if(b.dataset.c)open=open==b.dataset.c?null:b.dataset.c; draw()});
+ if(b.dataset.p){page=b.dataset.p;message="";scrollTo(0,0)} if(b.dataset.m)month=b.dataset.m; if(b.dataset.v){view=b.dataset.v;open=null;try{localStorage.setItem("vue",view)}catch{}} if(b.dataset.c)open=open==b.dataset.c?null:b.dataset.c; draw()});
 document.addEventListener("change",async e=>{const t=e.target;
  if(t.id=="file")return send(t.files);
  if(t.id=="cfgfile"){try{return saveSettings(JSON.parse(await t.files[0].text()))}catch{message="❌ Fichier de réglages non reconnu";return draw()}}
