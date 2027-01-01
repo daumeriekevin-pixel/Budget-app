@@ -128,13 +128,13 @@ class BudgetCard extends HTMLElement {
       rows = cats.map(([n, v], i) => row(n, eur(v), HUES[i])).join("");
     }
     if (vue === "mois" && alerts.length) rows = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + rows;
-    const name = (this.config.titre || { mois: "Budget", budgets: "Budgets", repas: "Titres-repas" }[vue]).replace(/ du mois$/i, "");
-    const date = MONTHS[m] + (y === new Date().getFullYear() ? "" : " " + y);
+    const name = (this.config.titre || { mois: "Dépenses", budgets: "Budgets", repas: "Titres-repas" }[vue]).replace(/ du mois$/i, "");
+    const date = MONTHS[m][0].toUpperCase() + MONTHS[m].slice(1) + (y === new Date().getFullYear() ? "" : " " + y);
     this.shadowRoot.innerHTML = `<style>
       ha-card{background:radial-gradient(320px 300px at 18% 0,rgba(106,75,255,.5),rgba(163,107,255,.16) 50%,transparent 72%),radial-gradient(260px 260px at 100% 100%,rgba(163,107,255,.22),transparent 70%),#0c0a14;color:#f6f4ff;border:1px solid #ffffff1f;border-radius:32px;overflow:hidden;padding:24px 22px;font-variant-numeric:tabular-nums}
       .head{display:flex;align-items:center;gap:8px}
       button{font:inherit;color:#f6f4ff;background:#ffffff12;border:1px solid #ffffff3d;border-radius:50%;width:44px;height:44px;padding:0;font-size:1.5em;line-height:1;cursor:pointer;flex-shrink:0}
-      .head .title{flex:1;width:auto;min-width:0;background:none;border:0;border-radius:8px;text-align:left;font-size:1.05em;font-weight:500}
+      .head .title{flex:1;width:auto;min-width:0;background:none;border:0;border-radius:8px;text-align:left;font-size:1.05em;font-weight:400}.title b{font-weight:800}
       .rest{font-size:3.4em;font-weight:300;letter-spacing:-.03em;line-height:1.1;margin-top:14px}.sub{color:#d4cee8}.warn{color:#ff7a6b;font-weight:600}
       .rings{position:relative;width:220px;max-width:80%;margin:16px auto}.rings svg{display:block;width:100%}.rings div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}.rings b{font-size:1.5em;font-weight:300}.rings b.xl{font-size:2.4em}.rings small{color:#d4cee8}
       .line{display:flex;align-items:center;gap:12px;min-height:44px;border-top:1px solid #ffffff1f}.line span{flex:1;min-width:0}.line b{white-space:nowrap;font-weight:600}
@@ -142,7 +142,7 @@ class BudgetCard extends HTMLElement {
       .bad{color:#ff7a6b}.none{color:#d4cee8}.alerts{border:1px solid #ff7a6b;border-radius:16px;padding:8px 12px;margin:4px 0 10px}.alerts div{margin:4px 0}
       .arc{animation:arc 1.1s cubic-bezier(.25,.8,.3,1)}@keyframes arc{from{stroke-dasharray:0 999}}@media(prefers-reduced-motion:reduce){.arc{animation:none}}
     </style>
-    <ha-card><div class="head"><button class="title" data-step="0">${esc(name)} · ${date}</button><button data-step="-1" aria-label="Mois précédent">‹</button><button data-step="1" aria-label="Mois suivant">›</button></div>
+    <ha-card><div class="head"><button class="title" data-step="0"><b>${esc(name)}</b> · ${date}</button><button data-step="-1" aria-label="Mois précédent">‹</button><button data-step="1" aria-label="Mois suivant">›</button></div>
       <div class="rest">${value}</div><div class="sub ${warn ? "warn" : ""}">${sub}</div>${ring}<div class="rows">${rows}</div></ha-card>`;
   }
 
@@ -175,15 +175,15 @@ class BudgetCard extends HTMLElement {
       rows = cats.map(([n, v]) => row(n, eur(v), (v / max) * 86)).join("");
     }
     if (vue === "mois" && alerts.length) rows = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + rows;
-    const name = (this.config.titre || { mois: "Budget", budgets: "Budgets", repas: "Titres-repas" }[vue]).replace(/ du mois$/i, "");
-    const date = MONTHS[m] + (y === new Date().getFullYear() ? "" : " " + y);
+    const name = (this.config.titre || { mois: "Dépenses", budgets: "Budgets", repas: "Titres-repas" }[vue]).replace(/ du mois$/i, "");
+    const date = MONTHS[m][0].toUpperCase() + MONTHS[m].slice(1) + (y === new Date().getFullYear() ? "" : " " + y);
     const icon = vue === "mois" ? `<path d="M8.5 14 14 9l5.500 5v5.500h-11z" fill="none" stroke="#e9ae8c" stroke-width="1.5" stroke-linejoin="round"/>` : `<circle cx="14" cy="14" r="4.500" fill="#e9ae8c"/>`;
     this.shadowRoot.innerHTML = `<style>
       ha-card{background:#171516;color:#f7f3f0;border:1px solid #2e2a29;border-radius:24px;overflow:hidden}
       .top{background:linear-gradient(135deg,#3a2720,#2a1d18);border-bottom:1px solid #6e4b3b;padding:14px 20px 18px}
       .head{display:flex;align-items:center;gap:4px}.head svg{flex-shrink:0;margin-right:6px}
       button{font:inherit;color:#e9ae8c;background:none;border:0;width:40px;height:44px;padding:0;font-size:1.5em;cursor:pointer;flex-shrink:0}
-      .head .title{flex:1;width:auto;min-width:0;color:#f7f3f0;font-size:1.05em;text-align:left}
+      .head .title{flex:1;width:auto;min-width:0;color:#f7f3f0;font-size:1.05em;text-align:left}.title b{font-weight:800}
       .rest{font-size:2.5em;line-height:1.2;font-weight:800;margin-top:4px}.sub{color:#b3a9a4;font-size:.9em}.warn{color:#ff7f73}
       .rows{padding:18px 20px 22px;display:flex;flex-direction:column;gap:16px}.row{display:flex;justify-content:space-between;gap:10px}.row b{white-space:nowrap}
       .left{color:#e9ae8c}.bad{color:#ff7f73}.none{color:#b3a9a4;margin:0}
@@ -193,7 +193,7 @@ class BudgetCard extends HTMLElement {
       @keyframes fill{from{clip-path:inset(0 100% 0 0 round 99px)}}@media(prefers-reduced-motion:reduce){.tube i{animation:none}}
     </style>
     <ha-card><div class="top"><div class="head"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.500" fill="none" stroke="#e9ae8c" stroke-width="1.5"/>${icon}</svg>
-      <button class="title" data-step="0">${esc(name)} · ${date}</button><button data-step="-1" aria-label="Mois précédent">‹</button><button data-step="1" aria-label="Mois suivant">›</button></div>
+      <button class="title" data-step="0"><b>${esc(name)}</b> · ${date}</button><button data-step="-1" aria-label="Mois précédent">‹</button><button data-step="1" aria-label="Mois suivant">›</button></div>
       <div class="rest">${value}</div><div class="sub ${warn ? "warn" : ""}">${sub}</div></div><div class="rows">${rows}</div></ha-card>`;
   }
 
