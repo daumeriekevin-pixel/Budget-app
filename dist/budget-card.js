@@ -78,8 +78,7 @@ class BudgetCard extends HTMLElement {
       this.attachShadow({ mode: "open" });
       this.shadowRoot.addEventListener("click", (e) => {
         const b = e.target.closest("button");
-        if (b && "more" in b.dataset) { this.open = !this.open; this.render(); }
-        else if (b) { this.shift = b.dataset.step === "0" ? 0 : this.shift + Number(b.dataset.step); this.render(); }
+        if (b) { this.shift = b.dataset.step === "0" ? 0 : this.shift + Number(b.dataset.step); this.render(); }
       });
     }
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -100,12 +99,7 @@ class BudgetCard extends HTMLElement {
         <div class="sub">${rest >= 0 ? "restant" : "de dépassement"}</div>
         <div class="two"><span>Rentré <b>${eur(data.e)}</b></span><span>Dépensé <b>${eur(data.s)}</b></span></div>
         ${diff === null ? "" : `<div class="sub ${diff >= 0 ? "ok" : "bad"}">${eur(Math.abs(diff))} de ${diff >= 0 ? "moins" : "plus"} dépensé qu'en ${MONTHS[m]} ${y - 1}</div>`}
-        ${cats.map(([n, v]) => {
-          const bar = `<div class="bar" style="width:${Math.max(2, (v / max) * 100)}%"></div>`;
-          if (n !== "Le reste" || !data.r) return `<div class="row"><span>${esc(n)}</span><b>${eur(v)}</b></div>${bar}`;
-          const detail = this.open ? `<div class="detail">${Object.entries(data.r).map(([dn, dv]) => `<div class="row"><span>${esc(dn)}</span><b>${eur(dv)}</b></div>`).join("")}</div>` : "";
-          return `<button class="row more" data-more aria-expanded="${!!this.open}"><span>${esc(n)} ${this.open ? "▾" : "▸"}</span><b>${eur(v)}</b></button>${bar}${detail}`;
-        }).join("")}`;
+        ${cats.map(([n, v]) => `<div class="row"><span>${esc(n)}</span><b>${eur(v)}</b></div><div class="bar" style="width:${Math.max(2, (v / max) * 100)}%"></div>`).join("")}`;
     }
     this.shadowRoot.innerHTML = `<style>
       ha-card{padding:16px} .head{display:flex;align-items:center;justify-content:space-between;text-transform:capitalize;font-size:1.15em}
@@ -115,8 +109,6 @@ class BudgetCard extends HTMLElement {
       .ok{color:var(--success-color,#1a7f4b)}.bad{color:var(--warning-color,#c2410c)}
       .two{display:flex;justify-content:space-around;margin:10px 0}
       .row{display:flex;justify-content:space-between;margin-top:10px}.bar{height:6px;border-radius:6px;background:var(--primary-color)}
-      button.more{width:100%;height:auto;border:0;border-radius:0;padding:0;min-height:28px;align-items:center}
-      .detail{margin:4px 0 0 12px;font-size:.92em;color:var(--secondary-text-color)}.detail .row{margin-top:6px}
       ${this.colors()}
     </style>
     <ha-card>${this.config.titre ? `<h3>${esc(this.config.titre)}</h3>` : ""}

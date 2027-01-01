@@ -183,7 +183,7 @@ def view(transactions, cfg):
     return sorted(items, key=lambda x: x["date"], reverse=True)
 
 
-def history(items, months=36, top=8):
+def history(items, months=36):
     """Résumé par mois pour la carte Home Assistant."""
     out = {}
     for t in items:
@@ -196,11 +196,6 @@ def history(items, months=36, top=8):
             m["s"] += t["amount"]
             m["c"][t["cat"]] = m["c"].get(t["cat"], 0) + t["amount"]
     for m in out.values():
-        cats = sorted(m["c"].items(), key=lambda a: -a[1])
-        rest = sum(v for _, v in cats[top:])
-        m["c"] = {k: round(v) for k, v in cats[:top]}
-        if rest:
-            m["c"]["Le reste"] = round(rest)
-            m["r"] = {k: round(v) for k, v in cats[top:]}  # détail du reste, déplié sur la carte
+        m["c"] = {k: round(v) for k, v in sorted(m["c"].items(), key=lambda a: -a[1])}
         m["e"], m["s"] = round(m["e"]), round(m["s"])
     return {k: out[k] for k in sorted(out)[-months:]}
