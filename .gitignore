@@ -1,0 +1,7 @@
+*.csv
+*.xlsx
+*.pdf
+budget.json
+reglages*.json
+data/
+__pycache__/

@@ -1,0 +1,211 @@
+import datetime, json, os, threading, time, urllib.request
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+import core
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OPTIONS = os.environ.get("OPTIONS_FILE", "/data/options.json")
+SHARE = os.environ.get("SHARE_DIR", "/share")
+PORT = int(os.environ.get("PORT", "8099"))
+# Seul Home Assistant (ingress) peut se connecter : c'est lui qui vérifie l'identité.
+INGRESS_IP = os.environ.get("INGRESS_IP", "172.30.32.2")
+HA_API = os.environ.get("HA_API", "http://supervisor/core/api")
+TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
+LOCK = threading.RLock()
+NETWORK = ("nfs", "nfs4", "cifs", "smb3")
+
+
+class Unavailable(Exception):
+    pass
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+def folder():
+    """Dossier des données. Refuse d'écrire si le NAS n'est pas monté."""
+    opt = read_json(OPTIONS, {})
+    name = os.path.basename(opt.get("dossier") or "budget")
+    path = os.path.join(SHARE, name)
+    nas = opt.get("exiger_nas", True)
+    msg = f"Le dossier du NAS « {name} » est inaccessible. Vérifie le NAS et le stockage réseau dans Home Assistant."
+    try:
+        if not nas:
+            os.makedirs(path, exist_ok=True)
+        os.listdir(path)
+        if nas:
+            with open("/proc/mounts", encoding="utf-8") as f:
+                if not any(p[1] == path and p[2] in NETWORK for p in (line.split() for line in f)):
+                    raise Unavailable(msg)
+    except OSError:
+        raise Unavailable(msg)
+    return path
+
+
+def settings():
+    cfg = read_json(os.path.join(HERE, "defaults.json"), {})
+    cfg.update(read_json(os.path.join(folder(), "reglages.json"), {}))
+    return cfg
+
+
+def database():
+    return read_json(os.path.join(folder(), "budget.json"), {"tx": {}, "imports": {}})
+
+
+def save(name, value):
+    path = os.path.join(folder(), name)
+    if os.path.exists(path):
+        with open(path, "rb") as a, open(path + ".bak", "wb") as b:
+            b.write(a.read())
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def check_settings(new):
+    base = read_json(os.path.join(HERE, "defaults.json"), {})
+    if not isinstance(new, dict):
+        raise ValueError("Fichier de réglages non reconnu.")
+    out = {}
+    for key, default in base.items():
+        value = new.get(key, default)
+        if type(value) is not type(default):
+            raise ValueError(f"Réglage incorrect : {key}")
+        out[key] = value
+    for c in out["categories"]:
+        if not (isinstance(c, dict) and str(c.get("nom", "")).strip() and isinstance(c.get("mots"), list)):
+            raise ValueError("Chaque catégorie doit avoir un nom et une liste de mots.")
+    return out
+
+
+def add_file(raw):
+    acc, new = core.parse(raw)
+    with LOCK:
+        db = database()
+        added = 0
+        for t in new:
+            if t["id"] not in db["tx"]:
+                db["tx"][t["id"]] = t
+                added += 1
+        db["imports"][acc] = datetime.date.today().isoformat()
+        save("budget.json", db)
+    return {"account": core.ACCOUNTS[acc], "added": added, "known": len(new) - added}
+
+
+def data():
+    with LOCK:
+        cfg, db = settings(), database()
+    names = [c["nom"] for c in cfg["categories"]]
+    partner = cfg["partenaire_nom"] or "Partenaire"
+    return {"tx": core.view(db["tx"].values(), cfg), "imports": db["imports"], "settings": cfg,
+            "cats": {"in": ["Salaire", partner, "Impôts", "Autres revenus"],
+                     "out": names + ["Investissement", "Versé à " + partner, core.OTHER]}}
+
+
+def push():
+    """Envoie le résumé à Home Assistant (capteur en lecture seule)."""
+    if not TOKEN:
+        return
+    try:
+        months = core.history(data()["tx"])
+    except (Unavailable, OSError, ValueError) as e:
+        print("Capteur non mis à jour :", e, flush=True)
+        return
+    if not months:
+        return
+    last = [m for m in months if months[m]["s"]] or list(months)
+    m = months[last[-1]]
+    body = {"state": m["e"] - m["s"], "attributes": {
+        "friendly_name": "Budget reste du mois", "unit_of_measurement": "€",
+        "icon": "mdi:piggy-bank", "dernier_mois": last[-1], "historique": months}}
+    req = urllib.request.Request(HA_API + "/states/sensor.budget_reste", json.dumps(body).encode(),
+                                 {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=10).close()
+    except OSError as e:
+        print("Capteur non mis à jour :", e, flush=True)
+
+
+def push_loop():
+    while True:
+        push()
+        time.sleep(600)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, ctype="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allowed(self):
+        if self.client_address[0] == INGRESS_IP:
+            return True
+        self.send(403, {"error": "Ouvrir depuis Home Assistant."})
+        return False
+
+    def do_GET(self):
+        if not self.allowed():
+            return
+        if self.path == "/":
+            with open(os.path.join(HERE, "index.html"), "rb") as f:
+                return self.send(200, f.read(), "text/html")
+        if self.path != "/api/data":
+            return self.send(404, {"error": "introuvable"})
+        try:
+            self.send(200, data())
+        except Unavailable as e:
+            self.send(503, {"error": str(e)})
+        except (OSError, ValueError):
+            self.send(500, {"error": "Fichier de données illisible (voir budget.json.bak sur le NAS)."})
+
+    def do_POST(self):
+        if not self.allowed():
+            return
+        if self.headers.get("X-Budget") != "1":  # refuse les requêtes d'un autre site
+            return self.send(403, {"error": "refusé"})
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 5_000_000:
+            return self.send(413, {"error": "Fichier trop grand."})
+        body = self.rfile.read(n)
+        try:
+            if self.path == "/api/import":
+                result = add_file(body)
+            elif self.path == "/api/settings":
+                with LOCK:
+                    save("reglages.json", check_settings(json.loads(body)))
+                result = {"ok": True}
+            elif self.path == "/api/rule":
+                r = json.loads(body)
+                with LOCK:
+                    cfg = settings()
+                    cfg["corrections"][r["kind"] + "|" + r["label"].upper()] = str(r["cat"])
+                    save("reglages.json", cfg)
+                result = {"ok": True}
+            else:
+                return self.send(404, {"error": "introuvable"})
+        except Unavailable as e:
+            return self.send(503, {"error": str(e)})
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        except Exception:
+            return self.send(400, {"error": "Fichier non reconnu."})
+        push()
+        self.send(200, result)
+
+
+if __name__ == "__main__":
+    threading.Thread(target=push_loop, daemon=True).start()
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

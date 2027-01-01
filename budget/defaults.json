@@ -1,0 +1,25 @@
+{
+  "mes_noms": [],
+  "mes_ibans": [],
+  "partenaire_nom": "Partenaire",
+  "partenaire_mots": [],
+  "partenaire_ibans": [],
+  "employeur": [],
+  "categories": [
+    {"nom": "Prêts", "mots": ["HYPOTHECAIRE", "PRET ", "CREDIT"]},
+    {"nom": "Loyer", "mots": ["LOYER"]},
+    {"nom": "Énergie et eau", "mots": ["ENGIE", "LUMINUS", "MEGA POWER", "DES EAUX", "VIVAQUA"]},
+    {"nom": "Assurances", "mots": ["INSURANCE", "ASSURANCE", "ETHIAS"]},
+    {"nom": "Télécom", "mots": ["ORANGE", "PROXIMUS", "TELENET", "SCARLET"]},
+    {"nom": "Abonnements", "mots": ["NETFLIX", "SPOTIFY", "DISNEY", "AMAZONPRIME", "OPENAI", "CLAUDE", "MICROSOFT", "GOOGLE"]},
+    {"nom": "Santé", "mots": ["PHARMACIE", "DENT", "MUTUAL", "HOPITAL", "CLINIQUE"]},
+    {"nom": "Restos et sorties", "mots": ["RESTAURANT", "FRITERIE", "UBER", "MCDO", "MCDONALD", "QUICK", "BURGER", "TAKEAWAY", "JUST EAT", "COFFEE", "BOWLING"]},
+    {"nom": "Courses", "mots": ["COLRUYT", "DELHAIZE", "ALDI", "LIDL", "CARREFOUR", "INTERMARCH", "BOULANG", "PATISSERIE"]},
+    {"nom": "Maison et brico", "mots": ["BRICO", "HUBO", "IKEA", "KREFEL", "KRËFEL"]},
+    {"nom": "Carburant et trajets", "mots": ["\\bQ8", "TOTALENERGIES", "ESSO", "SHELL", "DATS", "PARKING", "INDIGO", "SNCB"]},
+    {"nom": "Achats", "mots": ["AMAZON", "DECATHLON", "ZALANDO", "PAYPAL", "ACTION"]},
+    {"nom": "Taxes", "mots": ["SERVICE PUBLIC", "FINANCES", "VILLE DE", "COMMUNE DE"]},
+    {"nom": "Frais bancaires", "mots": ["^FRAIS", "COÛTS"]}
+  ],
+  "corrections": {}
+}
