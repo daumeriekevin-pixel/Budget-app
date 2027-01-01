@@ -96,14 +96,16 @@ def label(raw, debit):
     return " ".join(html.unescape(text).split())[:80]
 
 
-def transaction(raw, acc):
+def transaction(raw, acc, status="BOOK"):
     """Une opération de la banque dans le même format que les lignes d'un CSV."""
-    if raw.get("status", "BOOK") != "BOOK":
+    if raw.get("status", "BOOK") != status:
         return None
     debit = raw.get("credit_debit_indicator") == "DBIT"
     amount = round(abs(float(raw["transaction_amount"]["amount"])), 2)
     dates = [raw.get(k) for k in ("transaction_date", "booking_date", "value_date")]
     date = next((d for d in dates if d), None)
+    if status == "PDNG":
+        date = date or datetime.date.today().isoformat()
     if not date or raw["transaction_amount"].get("currency", "EUR") != "EUR":
         return None
     other = (raw.get("creditor_account") if debit else raw.get("debtor_account")) or {}
@@ -124,7 +126,7 @@ def identify(items):
     return items
 
 
-def transactions(key, uid, acc, since):
+def transactions(key, uid, acc, since, pending=None):
     out, more = [], None
     for _ in range(40):
         query = {"date_from": since}
@@ -132,6 +134,8 @@ def transactions(key, uid, acc, since):
             query["continuation_key"] = more
         answer = call(key, f"/accounts/{urllib.parse.quote(uid)}/transactions?" + urllib.parse.urlencode(query))
         out += [t for raw in answer.get("transactions", []) if (t := transaction(raw, acc))]
+        if pending is not None:  # paiements pas encore comptabilisés : montrés, jamais additionnés
+            pending += [t for raw in answer.get("transactions", []) if (t := transaction(raw, acc, "PDNG"))]
         more = answer.get("continuation_key")
         if not more:
             break

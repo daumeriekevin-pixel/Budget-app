@@ -37,6 +37,26 @@ def read(raw):
     raise ValueError("Ce fichier n'est pas un export BNP ou Revolut (format CSV).")
 
 
+def where(t):
+    """Jour, heure et ville du paiement par carte, d'après le texte du relevé (BNP les y écrit)."""
+    out = {}
+    m = re.search(r"NUMERO \d{4} \d\dXX XXXX \d{4} (.*?) (\d\d)/(\d\d)/(\d{4})(?: (\d\d:\d\d))?",
+                  " ".join((t.get("detail") or "").split()))
+    if m:
+        shop, d, mo, y, hour = m.groups()
+        out["jour"] = f"{y}-{mo}-{d}"
+        if hour:
+            out["heure"] = hour
+        zipped = re.search(r"\b\d{4} (\D+)$", shop)
+        name = " ".join((t.get("label") or "").split())
+        city = zipped.group(1) if zipped else shop[len(name):] if name and shop.upper().startswith(name.upper() + " ") else ""
+        if city.strip():
+            out["lieu"] = city.strip().title()
+    if t.get("heure"):
+        out["heure"] = t["heure"]
+    return out
+
+
 def parse(data, slot=None):
     acc, rows = read(data)
     kind = acc
@@ -55,7 +75,8 @@ def parse(data, slot=None):
                 continue
             d, m, y = r["Date d'exécution"].split("/")
             t = {"date": f"{y}-{m}-{d}", "v": num(r["Montant"]), "iban": iban(r["Contrepartie"]),
-                 "label": r["Nom de la contrepartie"] or r["Type de transaction"], "type": "", "savings": False}
+                 "label": r["Nom de la contrepartie"] or r["Type de transaction"], "type": "", "savings": False,
+                 "detail": (r.get("Détails") or "")[:300]}
             key = (r["Nº de séquence"], t["date"], r["Montant"])
         else:
             if r["État"] != "TERMINÉ":
@@ -64,7 +85,8 @@ def parse(data, slot=None):
             if savings and not (kind == "commun" and r["Type"] == "Intérêts"):
                 continue
             t = {"date": r["Date de début"][:10], "v": round(num(r["Montant"]) - num(r["Frais"]), 2), "iban": "",
-                 "label": html.unescape(r["Description"]), "type": r["Type"], "savings": savings}
+                 "label": html.unescape(r["Description"]), "type": r["Type"], "savings": savings,
+                 "heure": r["Date de début"][11:16]}
             key = (r["Date de début"], r["Montant"], t["label"], r["Solde"])
         base = "|".join((acc,) + key)
         seen[base] = seen.get(base, 0) + 1
@@ -107,6 +129,14 @@ def merge(known, new, days=5):
     for i, t in enumerate(fresh):
         if i not in done:
             known[t["id"]] = t
+    # Le relevé le plus complet apporte l'heure et le détail à l'opération déjà connue.
+    linked = {t["lien"]: t for t in known.values() if t.get("lien")}
+    for t in new:
+        old = known.get(t["id"]) or linked.get(t["id"])
+        if old is not None:
+            for k in ("detail", "heure"):
+                if t.get(k) and not old.get(k):
+                    old[k] = t[k]
     return len(fresh) - len(done)
 
 
@@ -251,7 +281,7 @@ def view(transactions, cfg):
         if t["acc"] == "commun" and cat.startswith("Versé à "):
             amount = abs(t["v"])
         items.append({"id": t["id"], "acc": t["acc"], "date": t["date"], "label": t["label"],
-                      "amount": round(amount, 2), "kind": kind, "cat": cat})
+                      "amount": round(amount, 2), "kind": kind, "cat": cat, **where(t)})
         if t["savings"]:  # sur l'épargne : ne change pas le solde du compte
             items[-1]["sav"] = True
     # Le mois du budget commence le jour de la paie : le salaire versé fin décembre ouvre janvier.
@@ -368,7 +398,7 @@ def partner_costs(transactions, cfg, items):
         if not cfg["exceptions"].get(t["id"], charge["commun"] if charge else cat in cfg["communes"]):
             continue
         cal = t["date"][:7]
-        out.append({"id": t["id"], "date": t["date"], "label": t["label"], "amount": round(-t["v"], 2), "cat": cat,
+        out.append({**where(t), "acc": t["acc"], "id": t["id"], "date": t["date"], "label": t["label"], "amount": round(-t["v"], 2), "cat": cat,
                     "month": following(cal) if cal in days and t["date"] >= days[cal] else cal})
     return sorted(out, key=lambda x: x["date"], reverse=True)
 

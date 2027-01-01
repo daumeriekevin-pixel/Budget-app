@@ -206,7 +206,7 @@ def sync():
     with LOCK:
         state, db = link(), database()
     today = datetime.date.today()
-    got, sums, errors, seen = [], {}, [], []
+    got, sums, errors, seen, waiting = [], {}, [], [], {}
     for name, b in state["banques"].items():
         for a in b["accounts"]:
             slot = state.get("slots", {}).get(a["cle"])
@@ -218,7 +218,9 @@ def sync():
                     # Les banques donnent environ trois mois ; ensuite on recouvre la dernière semaine.
                     since = (datetime.date.fromisoformat(last) - datetime.timedelta(days=10)) if last \
                         else today - datetime.timedelta(days=85)
-                    got.append((slot, bank.transactions(key, a["uid"], slot, since.isoformat())))
+                    pending = []
+                    got.append((slot, bank.transactions(key, a["uid"], slot, since.isoformat(), pending)))
+                    waiting[slot] = pending
                 amount = bank.balance(key, a["uid"])
                 if amount is not None:
                     sums[slot] = {"montant": amount, "date": today.isoformat()}
@@ -243,6 +245,7 @@ def sync():
         if seen:
             state["dernier"] = datetime.datetime.now().isoformat(timespec="minutes")
         state["erreur"] = " — ".join(errors)
+        state.setdefault("attente_tx", {}).update(waiting)
         save("banque.json", state)
     if not seen and not errors:
         raise ValueError("Choisis d'abord à quel compte de l'app correspond chaque compte de la banque.")
@@ -250,14 +253,14 @@ def sync():
 
 
 def daily():
-    """Une seule tentative automatique par jour, après 6 h : les banques limitent les lectures."""
+    """Trois tentatives par jour (6 h, 12 h, 18 h) : les banques limitent les lectures à environ quatre."""
     now = datetime.datetime.now()
     try:
         with LOCK:
             state = link()
-            if now.hour < 6 or state.get("essai") == now.date().isoformat() or not any(state.get("slots", {}).values()):
+            if now.hour < 6 or state.get("essai") == f"{now.date()}-{now.hour // 6}" or not any(state.get("slots", {}).values()):
                 return
-            state["essai"] = now.date().isoformat()
+            state["essai"] = f"{now.date()}-{now.hour // 6}"
             save("banque.json", state)
         if sync()["added"]:
             notify()
@@ -391,7 +394,11 @@ def data():
     checks = {m: lines for m in months if (lines := core.check(items, cfg, m))}
     with LOCK:
         repas = core.meals(meals(), items, today)
-    return {"repas": repas, "checks": checks, "alertes": core.alerts(items, cfg, today),
+    with LOCK:
+        pending = link().get("attente_tx", {})
+    waiting = [{**core.where(t), "acc": t["acc"], "date": t["date"], "label": t["label"], "amount": round(-t["v"], 2)}
+               for slot in ("bnp", "revolut", "commun") for t in pending.get(slot, []) if t["v"] < 0]
+    return {"attente": waiting, "repas": repas, "checks": checks, "alertes": core.alerts(items, cfg, today),
             "hers": core.partner_costs(db["tx"].values(), cfg, items), "tx": items, "imports": db["imports"], "settings": cfg,
             "soldes": core.balances(list(db["tx"].values()), cfg["soldes"]),
             "cats": {"in": ["Salaire", "Prime", partner, "Impôts", "Autres revenus"],
