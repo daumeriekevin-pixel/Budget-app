@@ -12,6 +12,7 @@ HA_API = os.environ.get("HA_API", "http://supervisor/core/api")
 TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
 LOCK = threading.RLock()
 NETWORK = ("nfs", "nfs4", "cifs", "smb3")
+MOUNTS = os.environ.get("MOUNTS_FILE", "/proc/mounts")
 
 
 class Unavailable(Exception):
@@ -26,27 +27,36 @@ def read_json(path, default):
         return default
 
 
+def network_mounts():
+    with open(MOUNTS, encoding="utf-8") as f:
+        return {p[1] for p in (line.split() for line in f) if p[2] in NETWORK}
+
+
 def folder():
     """Dossier des données. Refuse d'écrire si le NAS n'est pas monté."""
     opt = read_json(OPTIONS, {})
     name = os.path.basename(opt.get("dossier") or "budget")
-    # « Budget » et « budget » désignent le même stockage pour l'utilisateur.
-    if os.path.isdir(SHARE) and not os.path.isdir(os.path.join(SHARE, name)):
-        name = next((d for d in os.listdir(SHARE) if d.lower() == name.lower()), name)
-    path = os.path.join(SHARE, name)
     nas = opt.get("exiger_nas", True)
     msg = f"Le dossier du NAS « {name} » est inaccessible. Vérifie le NAS et le stockage réseau dans Home Assistant."
     try:
+        # « Budget » et « budget » désignent le même stockage pour l'utilisateur. Un essai
+        # de montage raté peut laisser un dossier vide portant l'autre casse.
+        found = sorted((d for d in os.listdir(SHARE) if d.lower() == name.lower()), key=lambda d: d != name)
         if not nas:
+            path = os.path.join(SHARE, found[0] if found else name)
             os.makedirs(path, exist_ok=True)
-        os.listdir(path)
-        if nas:
-            with open("/proc/mounts", encoding="utf-8") as f:
-                if not any(p[1] == path and p[2] in NETWORK for p in (line.split() for line in f)):
-                    raise Unavailable(msg)
+            return path
+        for d in found:
+            path = os.path.join(SHARE, d)
+            try:
+                os.listdir(path)  # déclenche le montage automatique
+            except OSError:
+                continue
+            if path in network_mounts():
+                return path
     except OSError:
-        raise Unavailable(msg)
-    return path
+        pass
+    raise Unavailable(msg)
 
 
 def settings():
