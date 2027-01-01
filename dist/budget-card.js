@@ -4,7 +4,17 @@ const MONTHS = ["janvier","février","mars","avril","mai","juin","juillet","aoû
 // Charte : fond, carte, texte, texte doux, trait, positif, alerte, accent
 const THEMES = {"ocean":{"light":["#f2f7fb","#ffffff","#142433","#5b7183","#dbe7f0","#0f7a55","#b8470f","#0369a1","#ffffff"],"dark":["#0f1720","#182431","#eef6fb","#93a8bb","#27384a","#34d399","#fb923c","#38bdf8","#06202e"]},"foret":{"light":["#f2f8f4","#ffffff","#14261f","#5a7269","#dae9e0","#3f6f0f","#a45a06","#047857","#ffffff"],"dark":["#0f1714","#18231f","#eef5f1","#93a89d","#283a32","#a3e635","#fbbf24","#10b981","#04231a"]},"braise":{"light":["#fbf6f2","#ffffff","#2b1c14","#7d685d","#eee0d6","#4d7c0f","#b91c1c","#c2410c","#ffffff"],"dark":["#17110f","#251b17","#faf1ec","#b29f95","#3d2d26","#a3e635","#f87171","#f97316","#2a1204"]}};
 
+// Le mois choisi est commun aux cartes réglées pareil (même capteur, année et mois).
+const SHIFTS = {}, CARDS = new Set();
+
 class BudgetCard extends HTMLElement {
+  get group() { return `${this.config.entite || "sensor.budget_reste"}|${this.config.annee || "courante"}|${this.config.mois || "courant"}`; }
+  get shift() { return SHIFTS[this.group] || 0; }
+  set shift(v) {
+    SHIFTS[this.group] = v;
+    CARDS.forEach((c) => { if (c !== this && c.group === this.group) c.render(); });
+  }
+
   static getConfigForm() {
     return {
       schema: [
@@ -30,7 +40,6 @@ class BudgetCard extends HTMLElement {
 
   setConfig(config) {
     this.config = config;
-    this.shift = 0;
     this.key = null;
     this.render();
   }
@@ -77,7 +86,8 @@ class BudgetCard extends HTMLElement {
     return `ha-card{background:${card};color:${ink};--primary-text-color:${ink};--secondary-text-color:${soft};--divider-color:${line};--success-color:${ok};--warning-color:${bad};--primary-color:${accent}}`;
   }
 
-  connectedCallback() { this.render(); }
+  connectedCallback() { CARDS.add(this); this.render(); }
+  disconnectedCallback() { CARDS.delete(this); }
 
   render() {
     if (!this.config) return;
