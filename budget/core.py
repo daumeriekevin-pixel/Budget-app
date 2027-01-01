@@ -201,5 +201,6 @@ def history(items, months=36, top=8):
         m["c"] = {k: round(v) for k, v in cats[:top]}
         if rest:
             m["c"]["Le reste"] = round(rest)
+            m["r"] = {k: round(v) for k, v in cats[top:]}  # détail du reste, déplié sur la carte
         m["e"], m["s"] = round(m["e"]), round(m["s"])
     return {k: out[k] for k in sorted(out)[-months:]}
