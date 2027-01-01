@@ -84,6 +84,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;st
 .ops{padding:14px 12px}.day{display:flex;justify-content:space-between;margin:14px -4px 2px;padding:6px 10px;border-radius:10px;background:#8884;font-size:14px;font-weight:700}.day span:first-child::first-letter{text-transform:uppercase}
 .op{display:grid;grid-template-columns:44px minmax(0,1fr) auto;grid-template-areas:"time shop sum" "time from sum";column-gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);font-size:16px}
 .op .time{grid-area:time;font-size:13px;color:var(--soft)}.op .shop{grid-area:shop}.op .from{grid-area:from;font-size:13px;color:var(--soft)}.op b{grid-area:sum;text-align:right;white-space:nowrap}.op .shop,.op .from{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.op .from a{color:inherit;text-decoration:underline;display:inline-block;padding:4px 2px}:root[data-theme=aurore] .op .from a{color:#b08cff}
 @media(min-width:600px){.op{grid-template-columns:48px minmax(0,1.5fr) minmax(0,1fr) 90px;grid-template-areas:"time shop from sum"}.op .from{font-size:14px}}
 </style></head><body><main id="app"><p>Chargement…</p></main>
 <nav><button data-p="month" class="on"><span>🏠</span>Le mois</button><button data-p="two"><span>🤝</span>À deux</button><button data-p="direct"><span>⚡</span>Direct</button><button data-p="compare"><span>📊</span>Avant / après</button><button data-p="goal"><span>🐷</span>Épargner</button><button data-p="add"><span>➕</span>Ajouter</button><button data-p="set"><span>⚙️</span>Réglages</button></nav>
@@ -178,7 +179,7 @@ function viewDirect(){
  const table=(title,list,note)=>{const all=[...list].sort((a,b)=>when(b).localeCompare(when(a))), week=sum(all.filter(t=>(t.jour||t.date)>=since));
   const shown=all.slice(0,15), days={}; shown.forEach(t=>(days[t.jour||t.date]??=[]).push(t));
   const rows=Object.entries(days).map(([d,l])=>`<div class="day"><span>${new Date(d+"T12:00").toLocaleDateString("fr-BE",{weekday:"short",day:"numeric",month:"short"})}</span><span>${cents(sum(l))}</span></div>`
-   +l.map(t=>`<div class="op"><span class="time">${t.heure||""}</span><span class="shop">${esc(nice(t))}</span><span class="from">${[from[t.acc],t.lieu&&esc(t.lieu),t.wait&&"en attente"].filter(Boolean).join(" · ")}</span><b>${cents(t.amount)}</b></div>`).join("")).join("");
+   +l.map(t=>`<div class="op"><span class="time">${t.heure||""}</span><span class="shop">${esc(nice(t))}</span><span class="from">${[from[t.acc],t.lieu&&`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(nice(t)+" "+t.lieu)}" target="_blank" rel="noopener">📍 ${esc(t.lieu)}</a>`,t.wait&&"en attente"].filter(Boolean).join(" · ")}</span><b>${cents(t.amount)}</b></div>`).join("")).join("");
   return `<h2>${title}</h2><div class="card ops"><div class="soft">${cents(week)} ces 7 derniers jours</div>${rows||'<div class="op">Aucune dépense.</div>'}${note?`<p class="soft">${note}</p>`:""}</div>`};
  const b=D.banque, read=b?.dernier?`Banque lue le ${day(b.dernier)} à ${b.dernier.slice(11)}`:"Banque pas encore lue";
  return `<h1>Direct</h1>${bankNote?`<div class="card">${esc(bankNote)}</div>`:""}${b?.erreur?`<div class="card bad">${esc(b.erreur)}</div>`:""}
