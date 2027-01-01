@@ -212,7 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = add_file(body)
             elif self.path == "/api/settings":
                 with LOCK:
-                    save("reglages.json", check_settings(json.loads(body)))
+                    save("reglages.json", check_settings({**settings(), **json.loads(body)}))  # envoi partiel : le reste est gardé
                 result = {"ok": True}
             elif self.path == "/api/rule":
                 r = json.loads(body)

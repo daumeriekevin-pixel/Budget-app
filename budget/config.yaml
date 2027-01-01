@@ -1,5 +1,5 @@
 name: Budget
-version: "1.7.0"
+version: "1.7.1"
 slug: budget
 description: Suivi des dépenses du ménage à partir des relevés bancaires
 url: https://github.com/daumeriekevin-pixel/budget-app
