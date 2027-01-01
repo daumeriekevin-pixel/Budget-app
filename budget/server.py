@@ -361,6 +361,7 @@ def push():
     body = {"state": m["e"] - m["s"], "attributes": {
         "friendly_name": "Budget reste du mois", "unit_of_measurement": "€",
         "icon": "mdi:piggy-bank", "dernier_mois": last[-1], "historique": months, "theme": d["settings"]["theme"],
+        "budgets": [b for b in d["settings"]["budgets"] if b["montant"]],
         "alertes": [{"sens": a["sens"], "texte": core.describe(a)} for a in d["alertes"]]}}
     req = urllib.request.Request(HA_API + "/states/sensor.budget_reste", json.dumps(body).encode(),
                                  {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})

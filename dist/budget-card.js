@@ -9,6 +9,8 @@ class BudgetCard extends HTMLElement {
     return {
       schema: [
         { name: "titre", selector: { text: {} } },
+        { name: "vue", selector: { select: { mode: "dropdown", options: [
+          { value: "mois", label: "Reste du mois" }, { value: "budgets", label: "Budgets à tenir" } ] } } },
         { name: "annee", selector: { select: { mode: "dropdown", custom_value: true, options: [
           { value: "courante", label: "Année en cours" },
           ...[2026, 2027, 2028, 2029, 2030].map((a) => ({ value: String(a), label: String(a) })) ] } } },
@@ -21,7 +23,7 @@ class BudgetCard extends HTMLElement {
           { value: "foret", label: "Forêt" }, { value: "braise", label: "Braise" },
           { value: "ha", label: "Thème Home Assistant" } ] } } },
       ],
-      computeLabel: (s) => ({ titre: "Titre", annee: "Année", mois: "Mois", entite: "Capteur", theme: "Couleurs" })[s.name],
+      computeLabel: (s) => ({ titre: "Titre", vue: "Affichage", annee: "Année", mois: "Mois", entite: "Capteur", theme: "Couleurs" })[s.name],
     };
   }
   static getStubConfig() { return { titre: "Budget", annee: "courante", mois: "courant", entite: "sensor.budget_reste", theme: "appli" }; }
@@ -43,7 +45,12 @@ class BudgetCard extends HTMLElement {
   getCardSize() { return 6; }
 
   month() {
-    const now = new Date();
+    let now = new Date();
+    // Après la paie, le mois du budget est déjà le suivant.
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const key = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+    const auto = !Number(this.config.annee) && (!this.config.mois || this.config.mois === "courant");
+    if (auto && this.state?.attributes.historique?.[key]) now = next;
     const year = Number(this.config.annee) || now.getFullYear();
     const m = !this.config.mois || this.config.mois === "courant" ? now.getMonth() : Number(this.config.mois) - 1;
     const d = new Date(year, m + this.shift, 1);
@@ -101,8 +108,17 @@ class BudgetCard extends HTMLElement {
         ${diff === null ? "" : `<div class="sub ${diff >= 0 ? "ok" : "bad"}">${eur(Math.abs(diff))} de ${diff >= 0 ? "moins" : "plus"} dépensé qu'en ${MONTHS[m]} ${y - 1}</div>`}
         ${cats.map(([n, v]) => `<div class="row"><span>${esc(n)}</span><b>${eur(v)}</b></div><div class="bar" style="width:${Math.max(2, (v / max) * 100)}%"></div>`).join("")}`;
     }
+    if (this.config.vue === "budgets") {
+      const list = this.state?.attributes.budgets || [];
+      body = list.length ? list.map((b) => {
+        const spent = b.cats.reduce((a, n) => a + ((data && data.c[n]) || 0), 0), over = spent > b.montant;
+        return `<div class="row"><span>${esc(b.nom)}</span><b class="${over ? "bad" : "ok"}">${over ? eur(spent - b.montant) + " de trop" : "reste " + eur(b.montant - spent)}</b></div>
+          <div class="bar" style="width:${Math.max(2, Math.min(100, (spent / b.montant) * 100))}%;background:var(--${over ? "warning" : "success"}-color)"></div>
+          <div class="of">${eur(spent)} sur ${eur(b.montant)}</div>`;
+      }).join("") : `<p class="none">Fixe tes budgets dans l'appli, page Épargner.</p>`;
+    }
     const alerts = (this.state && this.state.attributes.alertes) || [];
-    if (alerts.length) body = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + body;
+    if (alerts.length && this.config.vue !== "budgets") body = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + body;
     this.shadowRoot.innerHTML = `<style>
       ha-card{padding:16px} .head{display:flex;align-items:center;justify-content:space-between;text-transform:capitalize;font-size:1.15em}
       button{font:inherit;color:inherit;background:none;border:1px solid var(--divider-color);border-radius:50%;width:40px;height:40px;cursor:pointer}
@@ -111,7 +127,7 @@ class BudgetCard extends HTMLElement {
       .ok{color:var(--success-color,#1a7f4b)}.bad{color:var(--warning-color,#c2410c)}
       .two{display:flex;justify-content:space-around;margin:10px 0}
       .alerts{border:1px solid var(--warning-color,#c2410c);border-radius:12px;padding:8px 12px;margin-top:12px}.alerts div{margin:4px 0}
-      .row{display:flex;justify-content:space-between;margin-top:10px}.bar{height:6px;border-radius:6px;background:var(--primary-color)}
+      .of{color:var(--secondary-text-color);font-size:.9em}.row{display:flex;justify-content:space-between;margin-top:10px}.bar{height:6px;border-radius:6px;background:var(--primary-color)}
       ${this.colors()}
     </style>
     <ha-card>${this.config.titre ? `<h3>${esc(this.config.titre)}</h3>` : ""}
