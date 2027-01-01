@@ -30,6 +30,9 @@ def folder():
     """Dossier des données. Refuse d'écrire si le NAS n'est pas monté."""
     opt = read_json(OPTIONS, {})
     name = os.path.basename(opt.get("dossier") or "budget")
+    # « Budget » et « budget » désignent le même stockage pour l'utilisateur.
+    if os.path.isdir(SHARE) and not os.path.isdir(os.path.join(SHARE, name)):
+        name = next((d for d in os.listdir(SHARE) if d.lower() == name.lower()), name)
     path = os.path.join(SHARE, name)
     nas = opt.get("exiger_nas", True)
     msg = f"Le dossier du NAS « {name} » est inaccessible. Vérifie le NAS et le stockage réseau dans Home Assistant."
