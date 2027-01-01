@@ -29,7 +29,7 @@ label{display:block;margin:10px 0 2px;font-size:16px}input[type=text],textarea{f
 let D, page="month", month, open=null, message="";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
-const eur=v=>v.toLocaleString("fr-BE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
+const eur=v=>(Math.round(v)||0).toLocaleString("fr-BE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 const name=m=>new Date(m+"-15").toLocaleDateString("fr-BE",{month:"long",year:"numeric"});
 const sum=l=>l.reduce((a,t)=>a+t.amount,0);
 const VIEWS={all:"Tout",perso:"Perso",commun:"Commun",bnp:"BNP",revolut:"Revolut"};
@@ -52,13 +52,23 @@ function balance(){
 async function saveBalance(acc){const montant=Number($("#solde").value.replace(/[\s€]/g,"").replace(",","."));
  if(!$("#solde").value.trim()||!isFinite(montant))return;
  await fetch("api/solde",{method:"POST",headers:{"X-Budget":"1"},body:JSON.stringify({acc,montant})}); await load()}
+// Argent en fin de mois : le solde actuel, moins tout ce qui a bougé après ce mois.
+const signed=l=>l.reduce((a,t)=>a+(t.sav?0:t.kind=="in"?t.amount:-t.amount),0);
+function carry(){
+ const accs={all:["bnp","commun","revolut"],perso:["bnp","revolut"]}[view]||[view];
+ const used=accs.filter(a=>D.tx.some(t=>t.acc==a)), missing=used.filter(a=>!D.soldes[a]);
+ if(!used.length||missing.length) return {missing};
+ const ops=D.tx.filter(t=>used.includes(t.acc)), end=used.reduce((a,k)=>a+D.soldes[k].montant,0)-signed(ops.filter(t=>t.month>month));
+ return {end, before:end-signed(ops.filter(t=>t.month==month))}}
 function viewMonth(){
  const l=scoped().filter(t=>t.month==month), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
- const rest=sum(i)-sum(o), cats=Object.entries(byCat(o)).sort((a,b)=>b[1]-a[1]), max=cats[0]?.[1]||1;
+ const c=carry(), rest=c.missing?sum(i)-sum(o):c.end, other=c.missing?0:c.end-c.before-sum(i.filter(t=>!t.sav))+sum(o), cats=Object.entries(byCat(o)).sort((a,b)=>b[1]-a[1]), max=cats[0]?.[1]||1;
  const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div>${t.int?"":`<select data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>`}</div>`).join("");
  const block=(key,title,value,width,list,kind)=>`<button class="cat" data-c="${esc(key)}"><div class="row"><span>${esc(title)}</span><b>${eur(value)}</b></div>${width?`<div class="bar" style="width:${width}%"></div>`:""}</button>${open==key?lines(list,kind):""}`;
- const title=view=="all"?(rest>=0?"Il vous reste":"Vous avez dépensé en trop"):(rest>=0?"En plus ce mois-ci":"En moins ce mois-ci");
- return views()+balance()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div></div>
+ const title=!c.missing?(rest>=0?"Il vous reste":"Vous êtes à découvert"):view=="all"?(rest>=0?"Il vous reste":"Vous avez dépensé en trop"):(rest>=0?"En plus ce mois-ci":"En moins ce mois-ci");
+ return views()+balance()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div>${c.missing
+   ?`<div class="soft">Sans le reste du mois précédent. Pour l'ajouter, encodez le solde : ${c.missing.map(a=>VIEWS[a]).join(", ")} (bouton du même nom en haut).</div>`
+   :`<div class="soft">Reporté du mois précédent : <b>${eur(c.before)}</b>${Math.abs(other)>=1?`<br>Épargne et virements : ${other>0?"+":""}${eur(other)}`:""}</div>`}</div>
  <div class="two"><div class="card">Rentré<b class="ok">${eur(sum(i))}</b></div><div class="card">Dépensé<b>${eur(sum(o))}</b></div></div>
  <h2>Où est parti l'argent ?</h2><div class="card">${cats.map(([c,v])=>block("o"+c,c,v,Math.max(2,v/max*100),o.filter(t=>t.cat==c),"out")).join("")||"Rien ce mois-ci."}</div>
  <h2>D'où vient l'argent ?</h2><div class="card">${Object.entries(byCat(i)).map(([c,v])=>block("i"+c,c,v,0,i.filter(t=>t.cat==c),"in")).join("")||"Rien ce mois-ci."}</div>`}

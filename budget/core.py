@@ -169,6 +169,8 @@ def view(transactions, cfg):
             amount = abs(t["v"])
         items.append({"id": t["id"], "acc": t["acc"], "date": t["date"], "label": t["label"],
                       "amount": round(amount, 2), "kind": kind, "cat": cat})
+        if t["savings"]:  # sur l'épargne : ne change pas le solde du compte
+            items[-1]["sav"] = True
     # Le mois du budget commence le jour de la paie : le salaire versé fin décembre ouvre janvier.
     days = paydays(items)
     for t in items:
