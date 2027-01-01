@@ -141,11 +141,11 @@ let checkMonth;
 function viewCheck(){
  const keys=Object.keys(D.checks).sort(), now=new Date().toISOString().slice(0,7);
  if(!keys.includes(checkMonth)) checkMonth=keys.includes(D.alertes[0]?.mois)?D.alertes[0].mois:keys.includes(now)?now:keys.at(-1);
- const i=keys.indexOf(checkMonth), rows=[...(D.checks[checkMonth]||[])].sort((a,b)=>(a.etat in SIDE?0:1)-(b.etat in SIDE?0:1));
- const alerts=D.alertes.map(a=>`<div class="card"><b>${ICON[a.sens]} ${esc(a.nom)}</b> <span class="soft">${name(a.mois)}</span><div>${note(a)}</div>${a.etat=="manque"?"":`<div class="soft">Prévu ${cents(a.attendu)}, prélevé ${cents(a.paye)}</div>`}<button class="btn2" data-seen="${esc(a.cle)}">C'est vu</button> ${a.etat=="plus"||a.etat=="moins"?`<button class="btn2" data-normal="${esc(a.cle)}">Nouveau montant normal</button>`:""}</div>`).join("");
+ const i=keys.indexOf(checkMonth), open_=l=>l.etat in SIDE&&!l.vu?0:1, rows=[...(D.checks[checkMonth]||[])].sort((a,b)=>open_(a)-open_(b));
+ const alerts=D.alertes.map(a=>`<div class="card"><b>${ICON[a.sens]} ${esc(a.nom)}</b> <span class="soft">${name(a.mois)}</span><div>${note(a)}</div>${a.etat=="manque"?"":`<div class="soft">Prévu ${cents(a.attendu)}, prélevé ${cents(a.paye)}</div>`}<label>Pourquoi ? (facultatif)</label><input type="text" class="why" aria-label="Pourquoi est-ce normal : ${esc(a.nom)}"><button class="btn2" data-seen="${esc(a.cle)}">C'est normal</button> ${a.etat=="plus"||a.etat=="moins"?`<button class="btn2" data-normal="${esc(a.cle)}">Nouveau montant normal</button>`:""}</div>`).join("");
  return `<h1>Les charges sont-elles justes ?</h1>${message?`<div class="card">${message}</div>`:""}${alerts}
  ${keys.length?`<div class="month"><button data-cm="${keys[i-1]||""}" ${i<1?"disabled":""} aria-label="Mois précédent">‹</button><b>${name(checkMonth)}</b><button data-cm="${keys[i+1]||""}" ${i>=keys.length-1?"disabled":""} aria-label="Mois suivant">›</button></div>
- <div class="card">${rows.map(l=>`<div class="line check"><span>${l.etat=="ok"?"✅":l.etat=="avenir"?"⏳":ICON[SIDE[l.etat]]}</span><div>${esc(l.nom)}<div class="soft">${note(l)}</div></div><b>${cents(l.paye||l.attendu)}</b></div>`).join("")}</div>`:`<div class="card">Aucune charge enregistrée : ⚙️ Réglages, onglet Charges.</div>`}`}
+ <div class="card">${rows.map(l=>`<div class="line check"><span>${l.etat=="ok"||l.vu?"✅":l.etat=="avenir"?"⏳":ICON[SIDE[l.etat]]}</span><div>${esc(l.nom)}<div class="soft">${note(l)}</div>${l.vu?`<div>📝 Normal${l.note?" : "+esc(l.note):""}</div><button class="link" data-unsee="${esc(l.cle)}">Remettre à vérifier</button>`:""}</div><b>${cents(l.paye||l.attendu)}</b></div>`).join("")}</div>`:`<div class="card">Aucune charge enregistrée : ⚙️ Réglages, onglet Charges.</div>`}`}
 // Charges fixes communes attendues pendant un mois.
 const planned=m=>D.settings.charges.filter(c=>c.commun&&(!c.mois||c.mois==+m.slice(5))).reduce((a,c)=>a+c.montant,0);
 function viewTwo(){
@@ -262,7 +262,8 @@ document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)
  if(b.dataset.tab){setTab=b.dataset.tab;document.querySelectorAll("[data-pane]").forEach(x=>x.hidden=x.dataset.pane!=setTab);return document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("on",x==b))}
  if(b.hasAttribute("data-delcharge"))return b.closest(".xbox").remove();
  if(b.id=="newcharge")return $("#charges").insertAdjacentHTML("beforeend",chargeBox({id:"c"+Date.now().toString(36),nom:"",montant:0,jour:1,mois:0,mots:[],commun:true,seuil:1,depuis:today().slice(0,7)},true));
- if(b.dataset.seen)return keep({vus:[...D.settings.vus,b.dataset.seen]});
+ if(b.dataset.seen){const why=b.closest(".card").querySelector(".why").value.trim(); return keep({vus:[...D.settings.vus,b.dataset.seen],notes:{...D.settings.notes,[b.dataset.seen]:why}})}
+ if(b.dataset.unsee){const notes={...D.settings.notes}; delete notes[b.dataset.unsee]; return keep({vus:D.settings.vus.filter(k=>k!=b.dataset.unsee),notes})}
  if(b.dataset.normal){const a=D.alertes.find(x=>x.cle==b.dataset.normal); return keep({charges:D.settings.charges.map(c=>c.id==a.id?{...c,montant:a.paye,depuis:a.mois}:c)})}
  if(b.dataset.cm){checkMonth=b.dataset.cm;return draw()}
  if(b.dataset.themeKey){paint(b.dataset.themeKey);return document.querySelectorAll(".themes button").forEach(x=>x.classList.toggle("on",x==b))}

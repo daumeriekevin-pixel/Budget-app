@@ -255,7 +255,9 @@ def check(items, cfg, month):
             state = "moins"
         else:
             state = "ok"
-        out.append({"id": c["id"], "nom": c["nom"], "mois": month, "jour": c["jour"], "attendu": c["montant"],
+        key = f'{c["id"]}|{month}|{paid:.2f}'
+        out.append({"cle": key, "vu": state in SIDES and key in cfg["vus"], "note": cfg.get("notes", {}).get(key, ""),
+                    "id": c["id"], "nom": c["nom"], "mois": month, "jour": c["jour"], "attendu": c["montant"],
                     "paye": paid, "ecart": gap if hits else 0, "etat": state, "commun": c["commun"],
                     "dates": sorted(t["date"] for t in hits)})
     return out
@@ -269,9 +271,8 @@ def alerts(items, cfg, today):
     out = []
     for month in (shifted(today[:7], -1), today[:7]):
         for line in check(items, cfg, month):
-            key = f'{line["id"]}|{month}|{line["paye"]:.2f}'
-            if line["etat"] in SIDES and key not in cfg["vus"]:
-                out.append({**line, "cle": key, "sens": SIDES[line["etat"]]})
+            if line["etat"] in SIDES and not line["vu"]:
+                out.append({**line, "sens": SIDES[line["etat"]]})
     return out
 
 

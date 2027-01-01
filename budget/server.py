@@ -113,6 +113,8 @@ def check_settings(new):
             raise ValueError("Chaque charge doit avoir un nom, un montant et un jour entre 1 et 31.")
     if not all(isinstance(v, str) for v in out["vus"]):
         raise ValueError("Réglage incorrect : vus")
+    if not all(isinstance(v, str) for v in out["notes"].values()):
+        raise ValueError("Réglage incorrect : notes")
     out["notifier"] = [n for n in out["notifier"] if isinstance(n, str) and re.fullmatch(r"mobile_app_[a-z0-9_]+", n)]
     for c in out["categories"]:
         if not (isinstance(c, dict) and str(c.get("nom", "")).strip() and isinstance(c.get("mots"), list)):
