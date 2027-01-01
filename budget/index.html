@@ -141,7 +141,7 @@ function mealFold(){const p=D.pluxee; if(!p) return "";
   body+=p.tx.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${cents(t.montant)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc(t.detail)}</div></div>`).join("");
   if(p.erreur) body+=`<p class="bad">${esc(p.erreur)}</p>`;
   body+=`<button class="card wide" id="mealsync">🔄 Actualiser maintenant</button><p class="soft">Dernière lecture : ${day(p.dernier)} à ${p.dernier.slice(11)}. Ensuite, une fois par jour après 6 h.</p>`}
- body+=`<label for="mealid">Identifiant Pluxee (adresse e-mail)</label><input type="text" id="mealid" value="${esc(p.id)}" autocomplete="off" autocapitalize="none"><label for="mealpw">Mot de passe</label><input type="password" id="mealpw" autocomplete="off"><button class="card wide" id="mealconnect">🔗 ${p.id?"Reconnecter":"Connecter"}</button><p class="soft">Enregistré dans le dossier de données du NAS, sans chiffrement.</p>`;
+ body+=`<label for="mealid">Identifiant Pluxee (adresse e-mail)</label><input type="text" id="mealid" value="${esc(p.id)}" autocomplete="off" autocapitalize="none"><label for="mealpw">Mot de passe</label><input type="password" id="mealpw" autocomplete="off"><button class="card wide" id="mealconnect">🔗 ${p.id?"Reconnecter":"Connecter"}</button><p class="soft">Le mot de passe est chiffré sur le NAS ; la clé reste sur le Raspberry.</p>`;
  if(p.id) body+=`<button class="link" id="mealforget">🗑️ Oublier ce compte</button>`;
  return fold("🍽️","Pluxee","Titres-repas",body,!!mealNote)}
 async function mealCall(path,body,wait){mealNote=wait||"";if(wait)draw();

@@ -1,4 +1,4 @@
-import datetime, json, os, re, threading, time, urllib.parse, urllib.request
+import datetime, json, os, re, secrets, subprocess, threading, time, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import bank, core, pluxee
 
@@ -296,6 +296,30 @@ def meals_save(state):
     os.replace(path + ".tmp", path)
 
 
+def meals_cipher(text, decrypt=False):
+    """Chiffre le mot de passe (AES-256) avec une clé gardée sur le Raspberry, jamais sur le NAS."""
+    key = os.path.join(os.path.dirname(OPTIONS), "pluxee.cle")
+    with LOCK:
+        if not os.path.exists(key):
+            with open(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+                f.write(secrets.token_hex(32))
+    cmd = ["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-a", "-A", "-pass", "file:" + key]
+    # Le texte passe par l'entrée standard : il n'apparaît pas dans la liste des processus.
+    r = subprocess.run(cmd + (["-d"] if decrypt else []), input=text.encode(), capture_output=True)
+    if r.returncode:
+        raise ValueError("Mot de passe Pluxee illisible : saisis-le à nouveau.")
+    return r.stdout.decode()
+
+
+def meals_protect():
+    """Chiffre un mot de passe enregistré en clair par une version précédente."""
+    with LOCK:
+        m = meals()
+        if "mdp" in m:
+            m["secret"] = meals_cipher(m.pop("mdp"))
+            meals_save(m)
+
+
 def meals_state():
     """Ce que l'écran a le droit de voir : jamais le mot de passe."""
     with LOCK:
@@ -308,7 +332,9 @@ def meals_sync(user=None, password=None):
     """Lit Pluxee. Avec de nouveaux identifiants, ils ne sont gardés que s'ils fonctionnent."""
     m = meals()
     new = user is not None
-    user, password = (user, password) if new else (m.get("id"), m.get("mdp"))
+    if not new:
+        user = m.get("id")
+        password = meals_cipher(m["secret"], decrypt=True) if m.get("secret") else None
     if not user or not password:
         raise ValueError("Indique ton identifiant et ton mot de passe Pluxee.")
     try:
@@ -322,7 +348,7 @@ def meals_sync(user=None, password=None):
                 meals_save(m)
         raise
     with LOCK:
-        meals_save({"id": user, "mdp": password, "soldes": soldes, "tx": ops,
+        meals_save({"id": user, "secret": meals_cipher(password), "soldes": soldes, "tx": ops,
                     "dernier": datetime.datetime.now().isoformat(timespec="minutes"),
                     "essai": datetime.date.today().isoformat()})
     return {"ok": True}
@@ -337,9 +363,10 @@ def meals_forget():
 def meals_daily():
     now = datetime.datetime.now()
     try:
+        meals_protect()
         with LOCK:
             m = meals()
-            if now.hour < 6 or not m.get("mdp") or m.get("bloque") or m.get("essai") == now.date().isoformat():
+            if now.hour < 6 or not m.get("secret") or m.get("bloque") or m.get("essai") == now.date().isoformat():
                 return
             m["essai"] = now.date().isoformat()
             meals_save(m)
