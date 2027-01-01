@@ -1,6 +1,6 @@
 import datetime, json, os, re, threading, time, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-import core
+import bank, core
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OPTIONS = os.environ.get("OPTIONS_FILE", "/data/options.json")
@@ -132,14 +132,155 @@ def add_file(raw, slot=None):
     acc, new = core.parse(raw, slot)
     with LOCK:
         db = database()
-        added = 0
-        for t in new:
-            if t["id"] not in db["tx"]:
-                db["tx"][t["id"]] = t
-                added += 1
+        added = core.merge(db["tx"], new)
         db["imports"][acc] = datetime.date.today().isoformat()
         save("budget.json", db)
     return {"account": core.ACCOUNTS[acc], "added": added, "known": len(new) - added}
+
+
+def link():
+    """État de la connexion aux banques (dans le dossier de données, jamais sur GitHub)."""
+    return read_json(os.path.join(folder(), "banque.json"), {"banques": {}})
+
+
+def bank_state():
+    """Ce que l'écran a le droit de voir : ni jetons ni identifiants de session."""
+    with LOCK:
+        state, key = link(), bank.key_file(folder())
+    return {"cle": bool(key), "dernier": state.get("dernier", ""), "erreur": state.get("erreur", ""),
+            "attente": {k: state["attente"][k] for k in ("banque", "url")} if state.get("attente") else None,
+            "banques": {name: {"fin": b["fin"], "comptes": [{"cle": a["cle"], "iban": a["iban"], "nom": a["nom"],
+                        "slot": state.get("slots", {}).get(a["cle"], "")} for a in b["accounts"]]}
+                        for name, b in state["banques"].items()}}
+
+
+def need_key():
+    key = bank.key_file(folder())
+    if not key:
+        raise ValueError("Je ne trouve pas le fichier .pem dans le dossier de données du NAS.")
+    return key
+
+
+def bank_start(name):
+    url, state_id, until = bank.start(need_key(), name)
+    with LOCK:
+        state = link()
+        state["attente"] = {"banque": name, "state": state_id, "fin": until, "url": url}
+        save("banque.json", state)
+    return {"ok": True, "url": url}
+
+
+def bank_code(address):
+    code, state_id = bank.returned(address)
+    wait = link().get("attente")
+    if not wait or wait["state"] != state_id:
+        raise ValueError("Cette adresse ne correspond pas à la dernière demande. Recommence la connexion.")
+    session = bank.open_session(need_key(), code)
+    with LOCK:
+        state = link()
+        state["banques"][wait["banque"]] = {**session, "fin": wait["fin"]}
+        slots = state.setdefault("slots", {})
+        # Un seul compte chez BNP : c'est le compte courant. Ailleurs, l'utilisateur choisit.
+        if wait["banque"].startswith("BNP") and len(session["accounts"]) == 1:
+            slots.setdefault(session["accounts"][0]["cle"], "bnp")
+        state.pop("attente", None)
+        state.pop("essai", None)
+        save("banque.json", state)
+    return {"ok": True}
+
+
+def bank_slot(key, slot):
+    if slot and slot not in core.BALANCES:
+        raise ValueError("Compte inconnu.")
+    with LOCK:
+        state = link()
+        state.setdefault("slots", {})[key] = slot
+        state.pop("essai", None)
+        save("banque.json", state)
+    return {"ok": True}
+
+
+def sync():
+    """Lit les opérations et les soldes des comptes choisis."""
+    key = need_key()
+    with LOCK:
+        state, db = link(), database()
+    today = datetime.date.today()
+    got, sums, errors, seen = [], {}, [], []
+    for name, b in state["banques"].items():
+        for a in b["accounts"]:
+            slot = state.get("slots", {}).get(a["cle"])
+            if not slot:
+                continue
+            try:
+                if slot in core.ACCOUNTS:
+                    last = state.get("lus", {}).get(slot)
+                    # Les banques donnent environ trois mois ; ensuite on recouvre la dernière semaine.
+                    since = (datetime.date.fromisoformat(last) - datetime.timedelta(days=10)) if last \
+                        else today - datetime.timedelta(days=85)
+                    got.append((slot, bank.transactions(key, a["uid"], slot, since.isoformat())))
+                amount = bank.balance(key, a["uid"])
+                if amount is not None:
+                    sums[slot] = {"montant": amount, "date": today.isoformat()}
+                seen.append(slot)
+            except bank.BankError as e:
+                errors.append(f"{core.ACCOUNTS.get(slot, slot)} : {e}")
+    added = 0
+    with LOCK:
+        db = database()
+        for slot, items in got:
+            added += core.merge(db["tx"], items)
+            db["imports"][slot] = today.isoformat()
+        if got:
+            save("budget.json", db)
+        if sums:
+            cfg = settings()
+            cfg["soldes"] = {**cfg["soldes"], **sums}
+            save("reglages.json", cfg)
+        state = link()
+        for slot in seen:
+            state.setdefault("lus", {})[slot] = today.isoformat()
+        if seen:
+            state["dernier"] = datetime.datetime.now().isoformat(timespec="minutes")
+        state["erreur"] = " — ".join(errors)
+        save("banque.json", state)
+    if not seen and not errors:
+        raise ValueError("Choisis d'abord à quel compte de l'app correspond chaque compte de la banque.")
+    return {"ok": True, "added": added, "erreur": state["erreur"]}
+
+
+def daily():
+    """Une seule tentative automatique par jour, après 6 h : les banques limitent les lectures."""
+    now = datetime.datetime.now()
+    try:
+        with LOCK:
+            state = link()
+            if now.hour < 6 or state.get("essai") == now.date().isoformat() or not any(state.get("slots", {}).values()):
+                return
+            state["essai"] = now.date().isoformat()
+            save("banque.json", state)
+        if sync()["added"]:
+            notify()
+        remind(now.date())
+    except (Unavailable, OSError, ValueError, KeyError) as e:
+        print("Lecture des banques impossible :", e, flush=True)
+
+
+def remind(today):
+    """Prévient deux semaines avant la fin de l'accord d'une banque (une seule fois)."""
+    with LOCK:
+        state, cfg = link(), settings()
+    for name, b in state["banques"].items():
+        key = f"accord|{name}|{b['fin']}"
+        if b["fin"] > (today + datetime.timedelta(days=14)).isoformat() or key in state.get("rappels", []):
+            continue
+        for phone in cfg["notifier"]:
+            ha("/services/notify/" + phone, {"title": "Budget", "message":
+               f"L'accord {name} se termine le {b['fin'][8:]}/{b['fin'][5:7]} : reconnecte la banque dans l'app."})
+        with LOCK:
+            state = link()
+            state.setdefault("rappels", []).append(key)
+            save("banque.json", state)
 
 
 def data():
@@ -231,6 +372,7 @@ def push():
 
 def push_loop():
     while True:
+        daily()
         push()
         time.sleep(600)
 
@@ -264,7 +406,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/api/data":
             return self.send(404, {"error": "introuvable"})
         try:
-            self.send(200, {**data(), "phones": phones()})
+            self.send(200, {**data(), "phones": phones(), "banque": bank_state()})
         except Unavailable as e:
             self.send(503, {"error": str(e)})
         except (OSError, ValueError):
@@ -301,6 +443,15 @@ class Handler(BaseHTTPRequestHandler):
                         cfg["corrections"][r["kind"] + "|" + up] = str(r["cat"])
                     save("reglages.json", cfg)
                 result = {"ok": True}
+            elif self.path == "/api/bank/connect":
+                result = bank_start(json.loads(body)["banque"])
+            elif self.path == "/api/bank/code":
+                result = bank_code(str(json.loads(body)["url"]))
+            elif self.path == "/api/bank/slot":
+                r = json.loads(body)
+                result = bank_slot(str(r["cle"]), str(r["slot"]))
+            elif self.path == "/api/bank/sync":
+                result = sync()
             else:
                 return self.send(404, {"error": "introuvable"})
         except Unavailable as e:
@@ -310,7 +461,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send(400, {"error": "Fichier non reconnu."})
         push()
-        if self.path.startswith("/api/import"):
+        if self.path.startswith("/api/import") or self.path == "/api/bank/sync":
             notify()
         self.send(200, result)
 

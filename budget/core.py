@@ -75,6 +75,41 @@ def parse(data, slot=None):
     return acc, out
 
 
+def merge(known, new, days=5):
+    """Ajoute les opérations nouvelles à « known » et renvoie leur nombre.
+
+    La même opération peut arriver par un CSV et par la banque, avec un autre identifiant et à
+    quelques jours près : elle est alors reliée à celle déjà connue au lieu d'être comptée deux fois."""
+    def day(t):
+        return datetime.date.fromisoformat(t["date"]).toordinal()
+    links = {t["lien"] for t in known.values() if t.get("lien")}
+    fresh = [t for t in new if t["id"] not in known and t["id"] not in links]
+    here = {t["id"] for t in new}
+    # Une opération déjà retrouvée sous son identifiant (ou son lien) ne peut pas servir deux fois.
+    free = [t for t in known.values() if t["id"] not in here and not t.get("lien")]
+    pairs = []
+    for i, t in enumerate(fresh):
+        for old in free:
+            if old["acc"] != t["acc"] or old["v"] != t["v"] or old.get("savings"):
+                continue
+            gap = abs(day(old) - day(t))
+            if old.get("src") != t.get("src"):
+                if gap <= days:
+                    pairs.append((gap, i, old["id"]))
+            elif t.get("src") == "api" and not gap and old["label"] == t["label"]:
+                pairs.append((gap, i, old["id"]))  # la banque a changé sa référence
+    done, used = set(), set()
+    for gap, i, old in sorted(pairs):
+        if i not in done and old not in used:
+            done.add(i)
+            used.add(old)
+            known[old]["lien"] = fresh[i]["id"]
+    for i, t in enumerate(fresh):
+        if i not in done:
+            known[t["id"]] = t
+    return len(fresh) - len(done)
+
+
 def has(words, text):
     for w in words:
         try:

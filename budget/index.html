@@ -111,6 +111,28 @@ function viewAdd(){
 const shown=v=>v.replaceAll("\\b","");
 const chip=v=>`<span class="chip" data-v="${esc(v)}">${esc(shown(v))}<button data-del aria-label="Retirer ${esc(shown(v))}">×</button></span>`;
 const list=(key,label,values,hint)=>`<div class="field" data-key="${key}"><label>${label}</label><div class="chips">${values.map(chip).join("")}</div><div class="add"><input type="text" placeholder="${hint}" aria-label="Ajouter : ${label}"><button data-add aria-label="Ajouter">➕</button></div></div>`;
+// Connexion automatique aux banques (lecture seule).
+let bankNote="";
+const SLOTS=()=>[["","Ne pas lire"],["bnp","BNP"],["bnp_ep","Épargne BNP (solde)"],["revolut","Revolut perso"],["revolut_ep","Épargne Revolut (solde)"],["commun","Compte commun"],["commun_ep","Épargne commune (solde)"]];
+const day=d=>d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"";
+function bankFold(){const b=D.banque; if(!b) return "";
+ const names=["BNP Paribas Fortis","Revolut"];
+ let body=bankNote?`<p><b>${esc(bankNote)}</b></p>`:"";
+ if(!b.cle) body+=`<p class="soft">Copie le fichier .pem d'Enable Banking dans le dossier de données du NAS, sans le renommer, puis recharge cette page.</p>`;
+ else{
+  if(b.attente) body+=`<div class="card"><p><b>1.</b> <a href="${esc(b.attente.url)}" target="_blank" rel="noopener">Ouvrir ${esc(b.attente.banque)}</a> et donner ton accord.</p><p><b>2.</b> La page qui suit ne s'affiche pas, c'est normal. Copie toute son adresse ici :</p><input type="text" id="bankurl" placeholder="https://localhost/retour?…" autocomplete="off"><button class="card wide" id="bankcode">✅ Valider</button></div>`;
+  for(const n of names){const x=b.banques[n];
+   body+=`<h2>${esc(n)}</h2>`;
+   if(x) body+=`<p class="soft">Accord jusqu'au ${day(x.fin)}</p>`+x.comptes.map(a=>`<label>${esc(a.iban||"Compte sans numéro")} <small>${esc(a.nom)}</small></label><select class="full" data-bankslot="${esc(a.cle)}" aria-label="Compte de l'app">${SLOTS().map(([v,t])=>`<option value="${v}" ${a.slot==v?"selected":""}>${t}</option>`).join("")}</select>`).join("");
+   body+=`<button class="card wide" data-bankconnect="${esc(n)}">🔗 ${x?"Reconnecter":"Connecter"}</button>`}
+  if(Object.keys(b.banques).length) body+=`<button class="card wide" id="banksync">🔄 Actualiser maintenant</button><p class="soft">${b.dernier?"Dernière lecture : "+day(b.dernier)+" à "+b.dernier.slice(11):"Pas encore lu."} Ensuite, une fois par jour après 6 h.</p>`;
+  if(b.erreur) body+=`<p class="bad">${esc(b.erreur)}</p>`}
+ return fold("🏦","Connexion à la banque","Les opérations arrivent toutes seules",body,!!(b.attente||bankNote))}
+async function bankCall(path,body,wait){bankNote=wait||"";draw();
+ try{const r=await fetch("api/bank/"+path,{method:"POST",headers:{"X-Budget":"1"},body:JSON.stringify(body)}),j=await r.json();
+  bankNote=!r.ok?"❌ "+j.error:path=="sync"?`✅ Nouvelles opérations : ${j.added}`:path=="code"?"✅ Banque connectée. Choisis les comptes ci-dessous.":""}
+ catch{bankNote="❌ Pas de connexion"}
+ month=null; await load()}
 const fold=(icon,title,sub,body,open)=>`<details class="card fold" ${open?"open":""}><summary><span>${icon}</span><div><b>${title}</b><small>${sub}</small></div></summary>${body}</details>`;
 // Bénéficiaires déplacés à la main dans « Le mois » : « sens|BÉNÉFICIAIRE » -> catégorie.
 const movedRow=key=>{const [kind,label]=[key.slice(0,key.indexOf("|")),key.slice(key.indexOf("|")+1)];
@@ -227,7 +249,7 @@ function viewSet(){const c=D.settings;
  <div class="tabs">${Object.entries(TABS).map(([k,n])=>`<button data-tab="${k}" class="${k==setTab?"on":""}">${n}</button>`).join("")}</div>
  ${pane("charges",`<p class="soft">Les montants qui reviennent. Après un import, l'app vérifie ce qui a été prélevé.</p><div id="charges">${[...c.charges].sort((a,b)=>a.jour-b.jour).map(x=>chargeBox(x)).join("")}</div><div class="card row"><span>Commun par mois</span><b>${cents(c.charges.filter(x=>x.commun&&!x.mois).reduce((a,x)=>a+x.montant,0))}</b></div><button class="card wide" id="newcharge">➕ Ajouter une charge</button>`)}
  ${pane("cats",`<p class="soft">La première catégorie qui correspond gagne.</p><div id="cats">${c.categories.map(x=>catBox(x.nom,x.mots)).join("")}</div><button class="card wide" id="newcat">➕ Nouvelle catégorie</button>${otherMoved()}`)}
- ${pane("comptes",`${fold("💶","Soldes des comptes","Ce que la banque affiche aujourd'hui",`<h2>🙋 Toi</h2>${solde("bnp","BNP")+solde("bnp_ep","Épargne BNP")+solde("revolut","Revolut")+solde("revolut_ep","Épargne Revolut")}<h2>👥 ${her}</h2>${solde("marine_bnp","BNP")+solde("marine_bnp_ep","Épargne BNP")+solde("marine_revolut","Revolut")+solde("marine_revolut_ep","Épargne Revolut")}<h2>🤝 Commun</h2>${solde("commun","Compte courant")+solde("commun_ep","Compte épargne")}`,true)}
+ ${pane("comptes",`${bankFold()}${fold("💶","Soldes des comptes","Ce que la banque affiche aujourd'hui",`<h2>🙋 Toi</h2>${solde("bnp","BNP")+solde("bnp_ep","Épargne BNP")+solde("revolut","Revolut")+solde("revolut_ep","Épargne Revolut")}<h2>👥 ${her}</h2>${solde("marine_bnp","BNP")+solde("marine_bnp_ep","Épargne BNP")+solde("marine_revolut","Revolut")+solde("marine_revolut_ep","Épargne Revolut")}<h2>🤝 Commun</h2>${solde("commun","Compte courant")+solde("commun_ep","Compte épargne")}`,true)}
  ${fold("🔢","Numéros de compte","Pour reconnaître les virements",list("mes_ibans","Tes numéros de compte",c.mes_ibans,"BE…")+list("partenaire_ibans","Numéros de compte de "+her,c.partenaire_ibans,"BE…"))}`)}
  ${pane("personnes",`${fold("🙋","Toi","Prénom et nom sur les relevés",`<label for="mon_prenom">Prénom affiché</label><input type="text" id="mon_prenom" value="${esc(c.mon_prenom)}">`+list("mes_noms","Ton nom sur les relevés",c.mes_noms,"NOM Prénom"),true)}
  ${fold("👥",her,"Prénom et nom sur les relevés",`<label for="partenaire_nom">Prénom affiché</label><input type="text" id="partenaire_nom" value="${esc(c.partenaire_nom)}">`+list("partenaire_mots","Nom sur les relevés",c.partenaire_mots,"NOM"))}
@@ -287,6 +309,7 @@ function draw(){
  paint(D.settings.theme);
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p==page));
  if(!D.tx.length&&page!="set") page="add";
+ if(bankNote&&page!="set") bankNote="";
  $("#app").innerHTML={month:viewMonth,goal:viewGoal,check:viewCheck,two:viewTwo,compare:viewCompare,add:viewAdd,set:viewSet}[page]()}
 async function send(files,slot){
  const out=[]; message="Lecture en cours…"; draw();
@@ -295,6 +318,9 @@ async function send(files,slot){
  message=out.join("<br>"); month=null; await load()}
 document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)return;
  if(twoClick(b))return;
+ if(b.dataset.bankconnect) return bankCall("connect",{banque:b.dataset.bankconnect},"Préparation…");
+ if(b.id=="bankcode") return bankCall("code",{url:$("#bankurl").value},"Vérification…");
+ if(b.id=="banksync") return bankCall("sync",{},"Lecture en cours…");
  if(b.dataset.goal){goalTab=b.dataset.goal;return draw()}
  if(b.dataset.step||b.dataset.start){const i=+b.closest("[data-budget]").dataset.budget; return keep({budgets:D.settings.budgets.map((x,j)=>j==i?{...x,montant:b.dataset.start?Math.max(10,+b.dataset.start):Math.max(0,x.montant+ +b.dataset.step)}:x)})}
  if(b.dataset.save) return keep({virement:Math.max(0,D.settings.virement+ +b.dataset.save)});
@@ -312,6 +338,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)
  if(b.id=="save")return saveSettings(collect()); if(b.id=="newcat")return $("#cats").insertAdjacentHTML("beforeend",catBox("",[],true));
  if(b.dataset.p){page=b.dataset.p;message="";scrollTo(0,0)} if(b.dataset.m)month=b.dataset.m; if(b.dataset.v){view=b.dataset.v;open=null;try{localStorage.setItem("vue",view)}catch{}} if(b.dataset.c)open=open==b.dataset.c?null:b.dataset.c; draw()});
 document.addEventListener("change",async e=>{const t=e.target;
+ if(t.dataset.bankslot!==undefined)return bankCall("slot",{cle:t.dataset.bankslot,slot:t.value});
  if(t.dataset.slot)return send(t.files,t.dataset.slot);
  if(t.id=="cfgfile"){try{return saveSettings({...D.settings,...JSON.parse(await t.files[0].text())})}catch{message="❌ Fichier de réglages non reconnu";return draw()}}
  if(t.dataset.label){await fetch("api/rule",{method:"POST",headers:{"X-Budget":"1"},body:JSON.stringify({id:t.dataset.id,label:t.dataset.label,kind:t.dataset.kind,cat:t.value})});load()}});
