@@ -33,6 +33,16 @@
   "vus": [],
   "notes": {},
   "notifier": [],
+  "une": {},
+  "virement": 0,
+  "libres": [],
+  "budgets": [
+    {"nom": "Nourriture et sorties", "cats": ["Courses", "Restos et sorties"], "montant": 0},
+    {"nom": "Achats, maison et divers", "cats": ["Achats", "Maison et brico", "Particuliers et autres"], "montant": 0},
+    {"nom": "Transport", "cats": ["Carburant et trajets"], "montant": 0},
+    {"nom": "Famille et santé", "cats": ["Enfants", "Santé"], "montant": 0},
+    {"nom": "Abonnements et loisirs", "cats": ["Abonnements", "Netflix"], "montant": 0}
+  ],
   "soldes": {},
   "theme": "ocean"
 }

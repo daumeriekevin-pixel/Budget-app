@@ -119,6 +119,12 @@ def check_settings(new):
     for c in out["categories"]:
         if not (isinstance(c, dict) and str(c.get("nom", "")).strip() and isinstance(c.get("mots"), list)):
             raise ValueError("Chaque catégorie doit avoir un nom et une liste de mots.")
+        if not all(isinstance(c.get(k, 0), (int, float)) for k in ("min", "max")):
+            raise ValueError("Montant incorrect dans une catégorie.")
+    for b in out["budgets"]:
+        if not (isinstance(b, dict) and str(b.get("nom", "")).strip() and isinstance(b.get("cats"), list)
+                and isinstance(b.get("montant"), (int, float))):
+            raise ValueError("Budget incorrect.")
     return out
 
 
@@ -285,7 +291,14 @@ class Handler(BaseHTTPRequestHandler):
                 r = json.loads(body)
                 with LOCK:
                     cfg = settings()
-                    cfg["corrections"][r["kind"] + "|" + r["label"].upper()] = str(r["cat"])
+                    up = r["label"].upper()
+                    # Magasin dont la catégorie dépend du montant : on ne déplace que cette opération.
+                    ranged = any((c.get("min") or c.get("max")) and core.has([w for w in c["mots"] if w.strip()], up)
+                                 for c in cfg["categories"])
+                    if ranged and r.get("id"):
+                        cfg["une"][str(r["id"])] = str(r["cat"])
+                    else:
+                        cfg["corrections"][r["kind"] + "|" + up] = str(r["cat"])
                     save("reglages.json", cfg)
                 result = {"ok": True}
             else:

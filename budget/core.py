@@ -87,8 +87,11 @@ def has(words, text):
     return False
 
 
-def category(label, cfg):
+def category(label, cfg, amount=None):
     for c in cfg["categories"]:
+        # Bornes facultatives : la catégorie ne vaut que pour certains montants chez ce magasin.
+        if amount is not None and (c.get("min") and amount < c["min"] or c.get("max") and amount > c["max"]):
+            continue
         if has([w for w in c["mots"] if w.strip()], label):
             return c["nom"]
     return OTHER
@@ -122,7 +125,7 @@ def classify(t, cfg):
             return "in", "Autres revenus"
         if mine:
             return "transfer", "commun" if partner else "perso"
-        return "out", ("Versé à " + name) if partner else category(up, cfg)
+        return "out", ("Versé à " + name) if partner else category(up, cfg, abs(v))
     if acc == "commun":
         # Un virement « toi & partenaire » est un mouvement entre le compte et son épargne.
         if "COMPTE D" in up or mine and partner:
@@ -131,16 +134,16 @@ def classify(t, cfg):
             return "transfer", "perso"
         if partner:
             return ("in", name) if v > 0 else ("out", "Versé à " + name)
-        return "out", category(up, cfg)
+        return "out", category(up, cfg, abs(v))
     if t["type"] in ("Paiement par carte", "Remboursement sur carte"):
-        return "out", category(up, cfg)
+        return "out", category(up, cfg, abs(v))
     if t["type"] == "REVX_TRANSFER" or "INVEST" in up:
         return "out", "Investissement"
     if t["type"] == "Ajout de fonds":
         return ("transfer", "perso") if mine else ("in", "Autres revenus")
     if mine or partner:
         return "transfer", "commun" if partner else "perso"
-    cat = category(up, cfg)
+    cat = category(up, cfg, abs(v))
     return "out", cat
 
 
@@ -180,7 +183,7 @@ def view(transactions, cfg):
                           "amount": round(abs(t["v"]), 2), "kind": "in" if t["v"] > 0 else "out",
                           "cat": TRANSFERS[cat], "int": cat})
             continue
-        cat = cfg["corrections"].get(kind + "|" + t["label"].upper(), cat)
+        cat = cfg.get("une", {}).get(t["id"]) or cfg["corrections"].get(kind + "|" + t["label"].upper(), cat)
         amount = t["v"] if kind == "in" else -t["v"]
         if t["acc"] == "commun" and cat.startswith("Versé à "):
             amount = abs(t["v"])
@@ -297,7 +300,7 @@ def partner_costs(transactions, cfg, items):
         if t["acc"] not in ("marine_bnp", "marine_revolut") or t["v"] >= 0 or t["savings"]:
             continue
         up = t["label"].upper()
-        cat = cfg["corrections"].get("out|" + up, category(up, cfg))
+        cat = cfg.get("une", {}).get(t["id"]) or cfg["corrections"].get("out|" + up, category(up, cfg, -t["v"]))
         charge = charge_of(t["label"], cfg)
         if not cfg["exceptions"].get(t["id"], charge["commun"] if charge else cat in cfg["communes"]):
             continue
