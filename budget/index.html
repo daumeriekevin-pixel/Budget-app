@@ -81,7 +81,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;st
 .rings .arc{animation:arc 1.1s cubic-bezier(.25,.8,.3,1)}@keyframes arc{from{stroke-dasharray:0 999}}@media(prefers-reduced-motion:reduce){.rings .arc{animation:none}}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:10px;background:var(--c);flex-shrink:0}
 .pair{display:grid;grid-template-columns:40px 1fr;align-items:center;font-size:13px;color:var(--soft)}
-.ops{padding:14px 12px}.day{display:flex;justify-content:space-between;margin:14px -4px 2px;padding:6px 10px;border-radius:10px;background:#8884;font-size:14px;font-weight:700}.day span:first-child::first-letter{text-transform:uppercase}
+.ops{padding:14px 12px}details.ops>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none;font-size:18px}details.ops>summary::-webkit-details-marker{display:none}details.ops>summary small{display:block;font-size:13px;color:var(--soft)}details.ops>summary b{white-space:nowrap}details.ops>summary b::after{content:" ›";display:inline-block;margin-left:6px;color:var(--soft)}details.ops[open]>summary{margin-bottom:10px}details.ops[open]>summary b::after{content:" ⌄"}.day{display:flex;justify-content:space-between;margin:14px -4px 2px;padding:6px 10px;border-radius:10px;background:#8884;font-size:14px;font-weight:700}.day span:first-child::first-letter{text-transform:uppercase}
 .op{display:grid;grid-template-columns:44px minmax(0,1fr) auto;grid-template-areas:"time shop sum" "time from sum";column-gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);font-size:16px}
 .op .time{grid-area:time;font-size:13px;color:var(--soft)}.op .shop{grid-area:shop}.op .from{grid-area:from;font-size:13px;color:var(--soft)}.op b{grid-area:sum;text-align:right;white-space:nowrap}.op .shop,.op .from{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .op .from a{color:inherit;text-decoration:underline;display:inline-block;padding:4px 2px}:root[data-theme=aurore] .op .from a{color:#b08cff}
@@ -89,7 +89,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;st
 </style></head><body><main id="app"><p>Chargement…</p></main>
 <nav><button data-p="month" class="on"><span>🏠</span>Le mois</button><button data-p="two"><span>🤝</span>À deux</button><button data-p="direct"><span>⚡</span>Direct</button><button data-p="compare"><span>📊</span>Avant / après</button><button data-p="goal"><span>🐷</span>Épargner</button><button data-p="add"><span>➕</span>Ajouter</button><button data-p="set"><span>⚙️</span>Réglages</button></nav>
 <script>
-let dview="who", D, page="month", month, open=null, tip=null, message="";
+let dview="who", dper="7j", dopen=new Set(), D, page="month", month, open=null, tip=null, message="";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const ACC={bnp:"BNP",commun:"compte commun",revolut:"Revolut"};
@@ -173,29 +173,33 @@ function viewDirect(){
  const out=D.tx.filter(t=>t.kind=="out"&&!t.int&&!t.sav&&!/^épargne/i.test(t.cat)), wait=D.attente.map(t=>({...t,wait:true}));
  const meals=(D.pluxee?.tx||[]).filter(t=>t.montant<0).map(t=>({acc:"pluxee",date:t.date,label:t.label,amount:-t.montant}));
  const when=t=>(t.jour||t.date)+" "+(t.heure||"");
- const since=new Date(Date.now()-6*864e5).toISOString().slice(0,10);
+ const iso=d=>d.toLocaleDateString("sv-SE"), now=new Date(), y=now.getFullYear(), mo=now.getMonth(), back=n=>iso(new Date(y,mo,now.getDate()-n));
+ const PER={"7j":["7 derniers jours",back(6)],"30j":["30 derniers jours",back(29)],mois:["Ce mois",iso(new Date(y,mo,1))],
+  avant:["Mois dernier",iso(new Date(y,mo-1,1)),iso(new Date(y,mo,0))],"3m":["3 mois",iso(new Date(y,mo-2,1))],tout:["Tout",""]};
+ const [perName,from_,to_="9999"]=PER[dper], inPer=t=>(t.jour||t.date)>=from_&&(t.jour||t.date)<=to_;
  const nice=t=>{let n=t.label; if(t.lieu&&n.toLowerCase().endsWith(" "+t.lieu.toLowerCase())) n=n.slice(0,-t.lieu.length-1);
   return n==n.toUpperCase()?n.toLowerCase().replace(/(^|[\s-])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()):n};
  const row=t=>`<div class="op"><span class="time">${t.heure||""}</span><span class="shop">${esc(nice(t))}</span><span class="from">${[t.who&&esc(t.who),from[t.acc],t.lieu&&`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(t.point?t.point.join(","):nice(t)+" "+t.lieu)}" target="_blank" rel="noopener">${t.point?"🎯":"📍"} ${esc(t.lieu)}</a>`,t.wait&&"en attente"].filter(Boolean).join(" · ")}</span><b>${cents(t.amount)}</b></div>`;
- const table=(title,list,note,max=15,head)=>{const all=[...list].sort((a,b)=>when(b).localeCompare(when(a))), week=sum(all.filter(t=>(t.jour||t.date)>=since));
-  const shown=all.slice(0,max), days={}; shown.forEach(t=>(days[t.jour||t.date]??=[]).push(t));
+ const table=(id,title,list,note)=>{const all=list.filter(inPer).sort((a,b)=>when(b).localeCompare(when(a)));
+  const days={}; all.forEach(t=>(days[t.jour||t.date]??=[]).push(t));
   const rows=Object.entries(days).map(([d,l])=>`<div class="day"><span>${new Date(d+"T12:00").toLocaleDateString("fr-BE",{weekday:"short",day:"numeric",month:"short"})}</span><span>${cents(sum(l))}</span></div>`
    +l.map(row).join("")).join("");
-  return `<h2>${title}</h2><div class="card ops"><div class="soft">${head??cents(week)+" ces 7 derniers jours"}</div>${rows||'<div class="op">Aucune dépense.</div>'}${note?`<p class="soft">${note}</p>`:""}</div>`};
+  return `<details class="card ops" data-dtable="${id}" ${dopen.has(id)?"open":""}><summary><span>${title}<small>${all.length} dépense${all.length>1?"s":""}</small></span><b>${cents(sum(all))}</b></summary>${rows||'<div class="soft">Aucune dépense sur cette période.</div>'}${note?`<p class="soft">${note}</p>`:""}</details>`};
  const together=()=>{const me=c.mon_prenom||"Toi", mine=[...out,...wait].filter(t=>t.acc=="bnp"||t.acc=="revolut").concat(meals);
   const all=[...mine.map(t=>({...t,who:me})),...D.hers.map(t=>({...t,who:her})),...[...out,...wait].filter(t=>t.acc=="commun").map(t=>({...t,who:"Commun",acc:""}))];
-  const m=new Date().toLocaleDateString("sv-SE").slice(0,7), cur=all.filter(t=>(t.jour||t.date).startsWith(m));
+  const cur=all.filter(inPer);
   const totals=key=>Object.entries(cur.reduce((o,t)=>{const k=key(t); if(k)o[k]=(o[k]||0)+t.amount; return o},{})).sort((a,b)=>b[1]-a[1]);
-  const box=(title,list)=>`<h2>${title}</h2><div class="card">${list.map(([k,v])=>`<div class="line row"><span>${esc(k)}</span><b>${cents(v)}</b></div>`).join("")||'<div class="soft">Rien ce mois-ci.</div>'}</div>`;
-  return box("👤 Ce mois, par personne",totals(t=>t.who))+box("📍 Ce mois, par ville",totals(t=>t.lieu).slice(0,8))
-   +table("🧾 Toutes les dépenses",all,`De ${esc(her)} : seulement les dépenses communes, lues dans ses fichiers ajoutés.`,40)};
+  const box=(title,list)=>`<h2>${title}</h2><div class="card">${list.map(([k,v])=>`<div class="line row"><span>${esc(k)}</span><b>${cents(v)}</b></div>`).join("")||'<div class="soft">Rien sur cette période.</div>'}</div>`;
+  return box("👤 Par personne",totals(t=>t.who))+box("📍 Par ville",totals(t=>t.lieu).slice(0,8))
+   +table("all","🧾 Toutes les dépenses",all,`De ${esc(her)} : seulement les dépenses communes, lues dans ses fichiers ajoutés.`)};
  const b=D.banque, read=b?.dernier?`Banque lue le ${day(b.dernier)} à ${b.dernier.slice(11)}`:"Banque pas encore lue";
  return `<h1>Direct</h1>${bankNote?`<div class="card">${esc(bankNote)}</div>`:""}${b?.erreur?`<div class="card bad">${esc(b.erreur)}</div>`:""}
  <p class="soft">${read}. Lecture automatique à 6 h, 12 h et 18 h.</p><button class="card wide" id="banksync">🔄 Actualiser maintenant</button>
  <div class="views">${[["who","Par personne"],["all","Tout ensemble"]].map(([k,n])=>`<button data-dview="${k}" class="${dview==k?"on":""}">${n}</button>`).join("")}</div>
- ${dview=="all"?together():`${table("🙋 "+esc(c.mon_prenom||"Toi"),[...out,...wait].filter(t=>t.acc=="bnp"||t.acc=="revolut").concat(meals))}
- ${table("👥 "+esc(her),D.hers,"Seulement ses dépenses communes, lues dans ses fichiers ajoutés.")}
- ${table("🤝 Commun",[...out,...wait].filter(t=>t.acc=="commun"))}`}`}
+ <select class="full" id="dper" aria-label="Période">${Object.entries(PER).map(([k,v])=>`<option value="${k}" ${dper==k?"selected":""}>${v[0]}</option>`).join("")}</select>
+ ${dview=="all"?together():`${table("me","🙋 "+esc(c.mon_prenom||"Toi"),[...out,...wait].filter(t=>t.acc=="bnp"||t.acc=="revolut").concat(meals))}
+ ${table("her","👥 "+esc(her),D.hers,"Seulement ses dépenses communes, lues dans ses fichiers ajoutés.")}
+ ${table("com","🤝 Commun",[...out,...wait].filter(t=>t.acc=="commun"))}`}`}
 function viewAdd(){
  const her=D.settings.partenaire_nom||"Partenaire";
  const slot=([k,n,sub])=>`<div class="line row"><div><b>${n}</b><div class="soft">${D.imports[k]?"ajouté le "+D.imports[k].split("-").reverse().join("/"):"pas encore ajouté"}${sub?" · "+sub:""}</div></div><label class="tag on file">📂 Ajouter<input type="file" data-slot="${k}" accept=".csv,text/csv" multiple hidden></label></div>`;
@@ -467,10 +471,13 @@ document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)
  if(b.id=="save")return saveSettings(collect()); if(b.id=="newcat")return $("#cats").insertAdjacentHTML("beforeend",catBox("",[],true));
  if(b.dataset.p){page=b.dataset.p;message="";scrollTo(0,0)} if(b.dataset.m)month=b.dataset.m; if(b.dataset.v){view=b.dataset.v;open=null;try{localStorage.setItem("vue",view)}catch{}} if(b.dataset.tip)tip=tip==b.dataset.tip?null:b.dataset.tip; if(b.dataset.c)open=open==b.dataset.c?null:b.dataset.c; draw()});
 document.addEventListener("change",async e=>{const t=e.target;
+ if(t.id=="dper"){dper=t.value;return draw()}
  if(t.dataset.bankslot!==undefined)return bankCall("slot",{cle:t.dataset.bankslot,slot:t.value});
  if(t.dataset.slot)return send(t.files,t.dataset.slot);
  if(t.id=="cfgfile"){try{return saveSettings({...D.settings,...JSON.parse(await t.files[0].text())})}catch{message="❌ Fichier de réglages non reconnu";return draw()}}
  if(t.dataset.label){await fetch("api/rule",{method:"POST",headers:{"X-Budget":"1"},body:JSON.stringify({id:t.dataset.id,label:t.dataset.label,kind:t.dataset.kind,cat:t.value})});load()}});
+// Les tableaux repliés ou ouverts le restent quand l'écran est redessiné.
+document.addEventListener("toggle",e=>{const id=e.target.dataset?.dtable; if(id) e.target.open?dopen.add(id):dopen.delete(id)},true);
 document.addEventListener("keydown",e=>{if(e.key=="Enter"&&e.target.closest(".field")){e.preventDefault();addChip(e.target.closest(".field"))}});
 load();
 </script></body></html>
