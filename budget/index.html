@@ -21,7 +21,7 @@ nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px
 nav button{flex:1;min-width:0;background:none;border:0;padding:12px 2px 16px;font-size:13px;color:var(--soft)}nav span{display:block;font-size:26px}
 nav button.on{color:var(--blue);font-weight:700}
 .btn{display:block;text-align:center;background:var(--blue);color:var(--on);border-radius:18px;padding:26px;font-size:21px;font-weight:700}
-label{display:block;margin:14px 0 4px;font-size:15px;color:var(--soft)}input[type=text]{font:inherit;font-size:16px;width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+label{display:block;margin:14px 0 4px;font-size:15px;color:var(--soft)}input[type=text],input[type=password]{font:inherit;font-size:16px;width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .fold summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none}.fold summary::-webkit-details-marker{display:none}
 .fold summary>span{font-size:24px}.fold summary div{flex:1}.fold summary small{display:block;color:var(--soft);font-size:14px}
 .fold summary::after{content:"›";font-size:24px;color:var(--soft)}.fold[open] summary::after{transform:rotate(90deg)}
@@ -133,6 +133,22 @@ async function bankCall(path,body,wait){bankNote=wait||"";draw();
   bankNote=!r.ok?"❌ "+j.error:path=="sync"?`✅ Nouvelles opérations : ${j.added}`:path=="code"?"✅ Banque connectée. Choisis les comptes ci-dessous.":""}
  catch{bankNote="❌ Pas de connexion"}
  month=null; await load()}
+let mealNote="";
+function mealFold(){const p=D.pluxee; if(!p) return "";
+ let body=mealNote?`<p><b>${esc(mealNote)}</b></p>`:"";
+ if(p.id){
+  body+=Object.entries(p.soldes).filter(([n,v])=>v||n=="Repas").map(([n,v])=>`<div class="line row"><span>${esc(n)}</span><b>${cents(v)}</b></div>`).join("");
+  body+=p.tx.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${cents(t.montant)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc(t.detail)}</div></div>`).join("");
+  if(p.erreur) body+=`<p class="bad">${esc(p.erreur)}</p>`;
+  body+=`<button class="card wide" id="mealsync">🔄 Actualiser maintenant</button><p class="soft">Dernière lecture : ${day(p.dernier)} à ${p.dernier.slice(11)}. Ensuite, une fois par jour après 6 h.</p>`}
+ body+=`<label for="mealid">Identifiant Pluxee (adresse e-mail)</label><input type="text" id="mealid" value="${esc(p.id)}" autocomplete="off" autocapitalize="none"><label for="mealpw">Mot de passe</label><input type="password" id="mealpw" autocomplete="off"><button class="card wide" id="mealconnect">🔗 ${p.id?"Reconnecter":"Connecter"}</button><p class="soft">Enregistré dans le dossier de données du NAS, sans chiffrement.</p>`;
+ if(p.id) body+=`<button class="link" id="mealforget">🗑️ Oublier ce compte</button>`;
+ return fold("🍽️","Pluxee","Titres-repas",body,!!mealNote)}
+async function mealCall(path,body,wait){mealNote=wait||"";if(wait)draw();
+ try{const r=await fetch("api/pluxee/"+path,{method:"POST",headers:{"X-Budget":"1"},body:JSON.stringify(body)}),j=await r.json();
+  mealNote=!r.ok?"❌ "+j.error:path=="oublier"?"✅ Compte oublié":"✅ Pluxee lu"}
+ catch{mealNote="❌ Pas de connexion"}
+ await load()}
 const fold=(icon,title,sub,body,open)=>`<details class="card fold" ${open?"open":""}><summary><span>${icon}</span><div><b>${title}</b><small>${sub}</small></div></summary>${body}</details>`;
 // Bénéficiaires déplacés à la main dans « Le mois » : « sens|BÉNÉFICIAIRE » -> catégorie.
 const movedRow=key=>{const [kind,label]=[key.slice(0,key.indexOf("|")),key.slice(key.indexOf("|")+1)];
@@ -249,7 +265,7 @@ function viewSet(){const c=D.settings;
  <div class="tabs">${Object.entries(TABS).map(([k,n])=>`<button data-tab="${k}" class="${k==setTab?"on":""}">${n}</button>`).join("")}</div>
  ${pane("charges",`<p class="soft">Les montants qui reviennent. Après un import, l'app vérifie ce qui a été prélevé.</p><div id="charges">${[...c.charges].sort((a,b)=>a.jour-b.jour).map(x=>chargeBox(x)).join("")}</div><div class="card row"><span>Commun par mois</span><b>${cents(c.charges.filter(x=>x.commun&&!x.mois).reduce((a,x)=>a+x.montant,0))}</b></div><button class="card wide" id="newcharge">➕ Ajouter une charge</button>`)}
  ${pane("cats",`<p class="soft">La première catégorie qui correspond gagne.</p><div id="cats">${c.categories.map(x=>catBox(x.nom,x.mots)).join("")}</div><button class="card wide" id="newcat">➕ Nouvelle catégorie</button>${otherMoved()}`)}
- ${pane("comptes",`${bankFold()}${fold("💶","Soldes des comptes","Ce que la banque affiche aujourd'hui",`<h2>🙋 Toi</h2>${solde("bnp","BNP")+solde("bnp_ep","Épargne BNP")+solde("revolut","Revolut")+solde("revolut_ep","Épargne Revolut")}<h2>👥 ${her}</h2>${solde("marine_bnp","BNP")+solde("marine_bnp_ep","Épargne BNP")+solde("marine_revolut","Revolut")+solde("marine_revolut_ep","Épargne Revolut")}<h2>🤝 Commun</h2>${solde("commun","Compte courant")+solde("commun_ep","Compte épargne")}`,true)}
+ ${pane("comptes",`${bankFold()}${mealFold()}${fold("💶","Soldes des comptes","Ce que la banque affiche aujourd'hui",`<h2>🙋 Toi</h2>${solde("bnp","BNP")+solde("bnp_ep","Épargne BNP")+solde("revolut","Revolut")+solde("revolut_ep","Épargne Revolut")}<h2>👥 ${her}</h2>${solde("marine_bnp","BNP")+solde("marine_bnp_ep","Épargne BNP")+solde("marine_revolut","Revolut")+solde("marine_revolut_ep","Épargne Revolut")}<h2>🤝 Commun</h2>${solde("commun","Compte courant")+solde("commun_ep","Compte épargne")}`,true)}
  ${fold("🔢","Numéros de compte","Pour reconnaître les virements",list("mes_ibans","Tes numéros de compte",c.mes_ibans,"BE…")+list("partenaire_ibans","Numéros de compte de "+her,c.partenaire_ibans,"BE…"))}`)}
  ${pane("personnes",`${fold("🙋","Toi","Prénom et nom sur les relevés",`<label for="mon_prenom">Prénom affiché</label><input type="text" id="mon_prenom" value="${esc(c.mon_prenom)}">`+list("mes_noms","Ton nom sur les relevés",c.mes_noms,"NOM Prénom"),true)}
  ${fold("👥",her,"Prénom et nom sur les relevés",`<label for="partenaire_nom">Prénom affiché</label><input type="text" id="partenaire_nom" value="${esc(c.partenaire_nom)}">`+list("partenaire_mots","Nom sur les relevés",c.partenaire_mots,"NOM"))}
@@ -321,6 +337,9 @@ document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)
  if(b.dataset.bankconnect) return bankCall("connect",{banque:b.dataset.bankconnect},"Préparation…");
  if(b.id=="bankcode") return bankCall("code",{url:$("#bankurl").value},"Vérification…");
  if(b.id=="banksync") return bankCall("sync",{},"Lecture en cours…");
+ if(b.id=="mealconnect") return mealCall("connect",{id:$("#mealid").value,mdp:$("#mealpw").value},"Connexion à Pluxee…");
+ if(b.id=="mealsync") return mealCall("sync",{},"Lecture en cours…");
+ if(b.id=="mealforget") return confirm("Oublier le compte Pluxee ?")&&mealCall("oublier",{});
  if(b.dataset.goal){goalTab=b.dataset.goal;return draw()}
  if(b.dataset.step||b.dataset.start){const i=+b.closest("[data-budget]").dataset.budget; return keep({budgets:D.settings.budgets.map((x,j)=>j==i?{...x,montant:b.dataset.start?Math.max(10,+b.dataset.start):Math.max(0,x.montant+ +b.dataset.step)}:x)})}
  if(b.dataset.save) return keep({virement:Math.max(0,D.settings.virement+ +b.dataset.save)});

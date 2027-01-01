@@ -1,6 +1,6 @@
 import datetime, json, os, re, threading, time, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-import bank, core
+import bank, core, pluxee
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OPTIONS = os.environ.get("OPTIONS_FILE", "/data/options.json")
@@ -283,6 +283,71 @@ def remind(today):
             save("banque.json", state)
 
 
+def meals():
+    """Compte Pluxee (identifiants compris), dans le dossier de données."""
+    return read_json(os.path.join(folder(), "pluxee.json"), {})
+
+
+def meals_save(state):
+    # Pas de copie .bak : le fichier contient un mot de passe.
+    path = os.path.join(folder(), "pluxee.json")
+    with open(os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def meals_state():
+    """Ce que l'écran a le droit de voir : jamais le mot de passe."""
+    with LOCK:
+        m = meals()
+    return {"id": m.get("id", ""), "dernier": m.get("dernier", ""), "erreur": m.get("erreur", ""),
+            "soldes": {pluxee.PASSES[k]: v for k, v in m.get("soldes", {}).items()}, "tx": m.get("tx", [])[:10]}
+
+
+def meals_sync(user=None, password=None):
+    """Lit Pluxee. Avec de nouveaux identifiants, ils ne sont gardés que s'ils fonctionnent."""
+    m = meals()
+    new = user is not None
+    user, password = (user, password) if new else (m.get("id"), m.get("mdp"))
+    if not user or not password:
+        raise ValueError("Indique ton identifiant et ton mot de passe Pluxee.")
+    try:
+        soldes, ops = pluxee.read(user, password)
+    except pluxee.PluxeeError as e:
+        if not new:
+            with LOCK:
+                m = meals()
+                # Mot de passe refusé : plus d'essai automatique, pour ne pas bloquer le compte.
+                m.update(erreur=str(e), bloque=isinstance(e, pluxee.LoginError))
+                meals_save(m)
+        raise
+    with LOCK:
+        meals_save({"id": user, "mdp": password, "soldes": soldes, "tx": ops,
+                    "dernier": datetime.datetime.now().isoformat(timespec="minutes"),
+                    "essai": datetime.date.today().isoformat()})
+    return {"ok": True}
+
+
+def meals_forget():
+    with LOCK:
+        meals_save({})
+    return {"ok": True}
+
+
+def meals_daily():
+    now = datetime.datetime.now()
+    try:
+        with LOCK:
+            m = meals()
+            if now.hour < 6 or not m.get("mdp") or m.get("bloque") or m.get("essai") == now.date().isoformat():
+                return
+            m["essai"] = now.date().isoformat()
+            meals_save(m)
+        meals_sync()
+    except (Unavailable, OSError, ValueError, KeyError) as e:
+        print("Lecture Pluxee impossible :", e, flush=True)
+
+
 def data():
     with LOCK:
         cfg, db = settings(), database()
@@ -374,6 +439,7 @@ def push():
 def push_loop():
     while True:
         daily()
+        meals_daily()
         push()
         time.sleep(600)
 
@@ -407,7 +473,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/api/data":
             return self.send(404, {"error": "introuvable"})
         try:
-            self.send(200, {**data(), "phones": phones(), "banque": bank_state()})
+            self.send(200, {**data(), "phones": phones(), "banque": bank_state(), "pluxee": meals_state()})
         except Unavailable as e:
             self.send(503, {"error": str(e)})
         except (OSError, ValueError):
@@ -444,6 +510,13 @@ class Handler(BaseHTTPRequestHandler):
                         cfg["corrections"][r["kind"] + "|" + up] = str(r["cat"])
                     save("reglages.json", cfg)
                 result = {"ok": True}
+            elif self.path == "/api/pluxee/connect":
+                r = json.loads(body)
+                result = meals_sync(str(r["id"]).strip(), str(r["mdp"]))
+            elif self.path == "/api/pluxee/sync":
+                result = meals_sync()
+            elif self.path == "/api/pluxee/oublier":
+                result = meals_forget()
             elif self.path == "/api/bank/connect":
                 result = bank_start(json.loads(body)["banque"])
             elif self.path == "/api/bank/code":
