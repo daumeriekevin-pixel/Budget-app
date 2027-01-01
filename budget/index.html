@@ -31,13 +31,15 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const eur=v=>v.toLocaleString("fr-BE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 const name=m=>new Date(m+"-15").toLocaleDateString("fr-BE",{month:"long",year:"numeric"});
 const sum=l=>l.reduce((a,t)=>a+t.amount,0);
-const months=()=>[...new Set(D.tx.map(t=>t.date.slice(0,7)))].sort();
+const months=()=>[...new Set(D.tx.map(t=>t.month))].sort();
 const byCat=l=>l.reduce((o,t)=>(o[t.cat]=(o[t.cat]||0)+t.amount,o),{});
-async function load(){const r=await fetch("api/data"); if(!r.ok){$("#app").innerHTML=`<div class="card big">⚠️ ${esc((await r.json()).error)}</div>`;D=null;return} D=await r.json(); if(!month) month=[...new Set(D.tx.filter(t=>t.kind=="out").map(t=>t.date.slice(0,7)))].sort().pop()||months().pop(); draw()}
+async function load(){const r=await fetch("api/data"); if(!r.ok){$("#app").innerHTML=`<div class="card big">⚠️ ${esc((await r.json()).error)}</div>`;D=null;return} D=await r.json(); if(!month) month=[...new Set(D.tx.filter(t=>t.kind=="out").map(t=>t.month))].sort().pop()||months().pop(); draw()}
+function period(m){const d=D.tx.filter(t=>t.month==m).map(t=>t.date).sort(), f=x=>x.slice(8)+"/"+x.slice(5,7);
+ return d.length?`du ${f(d[0])} au ${f(d[d.length-1])}`:""}
 function monthBar(){const m=months(),i=m.indexOf(month);
- return `<div class="month"><button data-m="${m[i-1]||""}" ${i<1?"disabled":""} aria-label="Mois précédent">‹</button><b>${name(month)}</b><button data-m="${m[i+1]||""}" ${i>=m.length-1?"disabled":""} aria-label="Mois suivant">›</button></div>`}
+ return `<div class="month"><button data-m="${m[i-1]||""}" ${i<1?"disabled":""} aria-label="Mois précédent">‹</button><b>${name(month)}<small style="display:block;text-align:center;font-size:13px;font-weight:400;text-transform:none">${period(month)}</small></b><button data-m="${m[i+1]||""}" ${i>=m.length-1?"disabled":""} aria-label="Mois suivant">›</button></div>`}
 function viewMonth(){
- const l=D.tx.filter(t=>t.date.startsWith(month)), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
+ const l=D.tx.filter(t=>t.month==month), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
  const rest=sum(i)-sum(o), cats=Object.entries(byCat(o)).sort((a,b)=>b[1]-a[1]), max=cats[0]?.[1]||1;
  const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div><select data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select></div>`).join("");
  const block=(key,title,value,width,list,kind)=>`<button class="cat" data-c="${esc(key)}"><div class="row"><span>${esc(title)}</span><b>${eur(value)}</b></div>${width?`<div class="bar" style="width:${width}%"></div>`:""}</button>${open==key?lines(list,kind):""}`;
@@ -46,11 +48,11 @@ function viewMonth(){
  <h2>Où est parti l'argent ?</h2><div class="card">${cats.map(([c,v])=>block("o"+c,c,v,Math.max(2,v/max*100),o.filter(t=>t.cat==c),"out")).join("")||"Rien ce mois-ci."}</div>
  <h2>D'où vient l'argent ?</h2><div class="card">${Object.entries(byCat(i)).map(([c,v])=>block("i"+c,c,v,0,i.filter(t=>t.cat==c),"in")).join("")||"Rien ce mois-ci."}</div>`}
 function viewCompare(){
- const today=new Date().toISOString().slice(0,7), done=months().filter(m=>m<today&&D.tx.some(t=>t.kind=="out"&&t.date.startsWith(m)));
+ const today=new Date().toISOString().slice(0,7), done=months().filter(m=>m<today&&D.tx.some(t=>t.kind=="out"&&t.month==m));
  const prev=m=>(+m.slice(0,4)-1)+m.slice(4), year=today.slice(0,4);
  const now=done.filter(m=>m.startsWith(year)&&done.includes(prev(m)));
  if(!now.length) return `<h1>${year} comparé à ${year-1}</h1><div class="card big">Quand un mois de ${year} sera terminé, ajoutez ses fichiers pour voir ce que vous gagnez.</div>`;
- const before=now.map(prev), pick=(ms)=>D.tx.filter(t=>t.kind=="out"&&ms.includes(t.date.slice(0,7)));
+ const before=now.map(prev), pick=(ms)=>D.tx.filter(t=>t.kind=="out"&&ms.includes(t.month));
  const a=byCat(pick(before)),b=byCat(pick(now)), gain=sum(pick(before))-sum(pick(now));
  const rows=[...new Set([...Object.keys(a),...Object.keys(b)])].map(c=>[c,(a[c]||0)-(b[c]||0),a[c]||0,b[c]||0]).sort((x,y)=>y[1]-x[1]);
  return `<h1>${year} comparé à ${year-1}</h1><div class="card big"><div>${gain>=0?"Vous avez économisé":"Vous dépensez en plus"}</div><div class="v ${gain>=0?"ok":"bad"}">${eur(Math.abs(gain))}</div><div class="soft">${now.length} mois comparé(s), jusqu'à ${name(now.at(-1))}. Ajoutez bien les 3 fichiers pour chaque mois.</div></div>

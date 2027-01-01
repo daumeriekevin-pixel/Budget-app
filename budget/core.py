@@ -125,6 +125,21 @@ def classify(t, cfg):
     return "out", cat
 
 
+def paydays(items):
+    """{"AAAA-MM": date du salaire}. Le salaire d'un mois est le dernier versement de
+    l'employeur à partir du 20 ; tous ses autres versements sont des primes."""
+    days = {}
+    for t in items:
+        if t["kind"] == "in" and t["cat"] == "Salaire" and t["date"][8:] >= "20":
+            days[t["date"][:7]] = max(t["date"], days.get(t["date"][:7], ""))
+    return days
+
+
+def following(month):
+    y, m = int(month[:4]), int(month[5:7])
+    return f"{y + m // 12}-{m % 12 + 1:02d}"
+
+
 def view(transactions, cfg):
     items = []
     for t in transactions:
@@ -138,6 +153,15 @@ def view(transactions, cfg):
             amount = abs(t["v"])
         items.append({"id": t["id"], "acc": t["acc"], "date": t["date"], "label": t["label"],
                       "amount": round(amount, 2), "kind": kind, "cat": cat})
+    # Le mois du budget commence le jour de la paie : le salaire versé fin décembre ouvre janvier.
+    days = paydays(items)
+    for t in items:
+        cal = t["date"][:7]
+        if t["kind"] == "in" and t["cat"] == "Salaire" and t["date"] != days.get(cal):
+            key = t["kind"] + "|" + t["label"].upper()
+            if key not in cfg["corrections"]:
+                t["cat"] = "Prime"
+        t["month"] = following(cal) if cal in days and t["date"] >= days[cal] else cal
     return sorted(items, key=lambda x: x["date"], reverse=True)
 
 
@@ -145,7 +169,7 @@ def history(items, months=36, top=8):
     """Résumé par mois pour la carte Home Assistant."""
     out = {}
     for t in items:
-        m = out.setdefault(t["date"][:7], {"e": 0, "s": 0, "c": {}})
+        m = out.setdefault(t["month"], {"e": 0, "s": 0, "c": {}})
         if t["kind"] == "in":
             m["e"] += t["amount"]
         else:

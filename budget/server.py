@@ -115,7 +115,7 @@ def data():
     names = [c["nom"] for c in cfg["categories"]]
     partner = cfg["partenaire_nom"] or "Partenaire"
     return {"tx": core.view(db["tx"].values(), cfg), "imports": db["imports"], "settings": cfg,
-            "cats": {"in": ["Salaire", partner, "Impôts", "Autres revenus"],
+            "cats": {"in": ["Salaire", "Prime", partner, "Impôts", "Autres revenus"],
                      "out": names + ["Investissement", "Versé à " + partner, core.OTHER]}}
 
 
