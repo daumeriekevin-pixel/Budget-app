@@ -1,4 +1,4 @@
-import datetime, json, os, re, secrets, subprocess, threading, time, urllib.parse, urllib.request
+import datetime, json, math, os, re, secrets, subprocess, threading, time, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import bank, core, pluxee
 
@@ -382,12 +382,91 @@ def meals_daily():
         print("Lecture Pluxee impossible :", e, flush=True)
 
 
+# Comptes personnels seulement : le point précis n'est jamais cherché pour le commun ni le partenaire.
+OWN = ("bnp", "revolut")
+GEO = os.environ.get("GEO_API", "https://nominatim.openstreetmap.org/search")
+
+
+def city_center(name):
+    """Centre d'une ville (OpenStreetMap). Seul le nom de la ville est envoyé."""
+    query = urllib.parse.urlencode({"q": name, "format": "json", "limit": 1, "countrycodes": "be,fr,lu,nl,de"})
+    req = urllib.request.Request(GEO + "?" + query, headers={"User-Agent": "budget-app (Home Assistant)"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        found = json.load(r)
+    time.sleep(1)  # limite demandée par le service
+    return [float(found[0]["lat"]), float(found[0]["lon"])] if found else None
+
+
+def distance(a, b):
+    x = math.radians(b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2))
+    return 6371 * math.hypot(x, math.radians(b[0] - a[0]))
+
+
+def position(entity, when):
+    """Dernière position connue par Home Assistant au moment donné."""
+    start, end = when - datetime.timedelta(minutes=15), when + datetime.timedelta(minutes=5)
+    query = urllib.parse.urlencode({"filter_entity_id": entity, "end_time": end.isoformat()})
+    found = json.loads(ha("/history/period/" + urllib.parse.quote(start.isoformat()) + "?" + query))
+    best = None
+    for s in found[0] if found else []:
+        a = s.get("attributes", {})
+        if "latitude" not in a or "longitude" not in a:
+            continue
+        if best is None or datetime.datetime.fromisoformat(s["last_updated"]) <= when:
+            best = [round(a["latitude"], 5), round(a["longitude"], 5)]
+    return best
+
+
+def locate():
+    """Retient le point des paiements récents : l'historique de Home Assistant s'efface vite."""
+    if not TOKEN:
+        return
+    try:
+        with LOCK:
+            cfg, db = settings(), database()
+            store = read_json(os.path.join(folder(), "points.json"), {"points": {}, "villes": {}})
+        entity, now = cfg["ma_position"], datetime.datetime.now().astimezone()
+        if not entity.startswith("person."):
+            return
+        changed = False
+        for t in db["tx"].values():
+            if t["acc"] not in OWN or t["v"] >= 0 or t["id"] in store["points"]:
+                continue
+            w = core.where(t)
+            if not (w.get("lieu") and w.get("heure")):
+                continue
+            when = datetime.datetime.fromisoformat(f"{w.get('jour', t['date'])}T{w['heure']}").astimezone()
+            if not datetime.timedelta(0) <= now - when <= datetime.timedelta(days=10):
+                continue
+            here = position(entity, when)
+            if not here:
+                continue
+            if w["lieu"] not in store["villes"]:
+                store["villes"][w["lieu"]] = city_center(w["lieu"])
+            center = store["villes"][w["lieu"]]
+            if center is None:
+                continue
+            # Téléphone trop loin de la ville de la banque : pas de point plutôt qu'un faux.
+            store["points"][t["id"]] = here if distance(here, center) <= 8 else None
+            changed = True
+        if changed:
+            with LOCK:
+                save("points.json", store)
+    except (Unavailable, OSError, ValueError, KeyError, TypeError) as e:
+        print("Position des paiements non lue :", e, flush=True)
+
+
 def data():
     with LOCK:
         cfg, db = settings(), database()
     names = [c["nom"] for c in cfg["categories"]]
     partner = cfg["partenaire_nom"] or "Partenaire"
     items = core.view(db["tx"].values(), cfg)
+    with LOCK:
+        points = read_json(os.path.join(folder(), "points.json"), {}).get("points", {})
+    for t in items:
+        if t["acc"] in OWN and points.get(t["id"]):
+            t["point"] = points[t["id"]]
     today = datetime.date.today().isoformat()
     first = min((t["date"][:7] for t in items), default=today[:7])
     months = [m for m in (core.shifted(today[:7], -n) for n in range(13)) if m >= first]
@@ -480,6 +559,7 @@ def push_loop():
     while True:
         daily()
         meals_daily()
+        locate()
         push()
         time.sleep(600)
 
@@ -574,6 +654,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": str(e)})
         except Exception:
             return self.send(400, {"error": "Fichier non reconnu."})
+        if self.path.startswith("/api/import") or self.path == "/api/bank/sync":
+            locate()
         push()
         if self.path.startswith("/api/import") or self.path == "/api/bank/sync":
             notify()

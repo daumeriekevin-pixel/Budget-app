@@ -44,5 +44,6 @@
     {"nom": "Abonnements et loisirs", "cats": ["Abonnements", "Netflix"], "montant": 0}
   ],
   "soldes": {},
-  "theme": "ocean"
+  "theme": "ocean",
+  "ma_position": ""
 }
