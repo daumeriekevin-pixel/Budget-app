@@ -403,6 +403,29 @@ def partner_costs(transactions, cfg, items):
     return sorted(out, key=lambda x: x["date"], reverse=True)
 
 
+def savings_moves(items):
+    """Argent mis de côté ou repris de l'épargne (la tienne et la commune), depuis les comptes courants.
+
+    L'épargne commune est nommée par la banque. Chez BNP, un virement à ton nom est de l'épargne
+    s'il n'arrive sur aucun autre de tes comptes suivis."""
+    def day(t):
+        return datetime.date.fromisoformat(t["date"]).toordinal()
+    own = [t for t in items if t.get("int") == "perso"]
+    pairs = sorted((abs(day(a) - day(b)), i, j) for i, a in enumerate(own) if a["acc"] == "bnp"
+                   for j, b in enumerate(own) if b["acc"] != "bnp" and b["kind"] != a["kind"]
+                   and b["amount"] == a["amount"] and abs(day(a) - day(b)) <= 5)
+    used, matched = set(), set()
+    for _, i, j in pairs:
+        if i not in matched and j not in used:
+            matched.add(i)
+            used.add(j)
+    found = [(t, "Épargne commune") for t in items if t.get("int") == "epargne"]
+    found += [(t, "Épargne") for i, t in enumerate(own) if t["acc"] == "bnp" and i not in matched]
+    return sorted(({"id": t["id"], "acc": t["acc"], "date": t["date"], "month": t["month"], "compte": name,
+                    "sens": "mis" if t["kind"] == "out" else "repris", "amount": t["amount"]}
+                   for t, name in found), key=lambda m: m["date"], reverse=True)
+
+
 def history(items, months=36):
     """Résumé par mois pour la carte Home Assistant."""
     out = {}
@@ -415,6 +438,13 @@ def history(items, months=36):
         else:
             m["s"] += t["amount"]
             m["c"][t["cat"]] = m["c"].get(t["cat"], 0) + t["amount"]
+        if t["kind"] == "in" and t["cat"] == "Salaire":
+            m["sal"] = round(m.get("sal", 0) + t["amount"], 2)
+    for move in savings_moves(items):
+        if move["month"] in out:
+            ep = out[move["month"]].setdefault("ep", [0, 0])
+            i = 0 if move["sens"] == "mis" else 1
+            ep[i] = round(ep[i] + move["amount"], 2)
     for m in out.values():
         m["c"] = {k: round(v) for k, v in sorted(m["c"].items(), key=lambda a: -a[1])}
         m["e"], m["s"] = round(m["e"]), round(m["s"])

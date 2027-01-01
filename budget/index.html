@@ -142,6 +142,30 @@ const NAV={direct:'<path d="M13 3 5 13.500h6L10 21l9-11h-6z"/>',month:'<rect x="
 function navIcons(){document.querySelectorAll("nav button").forEach(b=>{const s=b.querySelector("span"); s.dataset.emoji??=s.textContent;
  const want=aurora()?"svg":"emoji"; if(s.dataset.kind==want)return; s.dataset.kind=want;
  if(want=="svg") s.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${NAV[b.dataset.p]}</svg>`; else s.textContent=s.dataset.emoji})}
+// Épargne : ce qui est mis de côté, ce qui est repris, et dans quoi c'est parti.
+let linking=null;
+const plusDays=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+function savingsBlock(){
+ const moves=(D.epargne||[]).filter(m=>view=="all"||(view=="perso"?m.acc!="commun":m.acc==view));
+ const year=month.slice(0,4), ytd=moves.filter(m=>m.month.startsWith(year)&&m.month<=month);
+ if(!ytd.length) return "";
+ const total=(l,s)=>sum(l.filter(m=>m.sens==s)), put=total(ytd,"mis"), took=total(ytd,"repris"), max=Math.max(put,took,1);
+ const line=(a,b,c)=>`<div class="row"${c?` style="color:${c}"`:""}><span>${a}</span><b>${b}</b></div>`;
+ const bar=(v,c)=>`<div class="bar rel" style="--w:${v/max*100}%;--fill:${c}"></div>`;
+ const past=[...new Set(ytd.map(m=>m.month))].sort().reverse().map(k=>{const l=ytd.filter(m=>m.month==k);return line(new Date(k+"-15").toLocaleDateString("fr-BE",{month:"long"}),cents(total(l,"mis"))+" / "+cents(total(l,"repris")))}).join("");
+ const day_=d=>new Date(d+"T12:00").toLocaleDateString("fr-BE",{day:"numeric",month:"short"});
+ const label=id=>{const t=D.tx.find(t=>t.id==id); return t?`${esc(t.label)} ${cents(t.amount)}`:id=="fin"?"Fin de mois":""};
+ const taken=moves.filter(m=>m.sens=="repris"&&m.month==month).map(m=>{
+  const near=D.tx.filter(t=>t.kind=="out"&&!t.int&&!t.sav&&t.acc==m.acc&&t.date>=m.date&&t.date<=plusDays(m.date,7)).sort((a,b)=>b.amount-a.amount);
+  const chosen=D.settings.retraits[m.id], guess=near.filter(t=>t.date<=plusDays(m.date,3)&&t.amount<=m.amount*1.1).slice(0,1).map(t=>t.id);
+  const ids=chosen||guess, spent=sum(D.tx.filter(t=>ids.includes(t.id))), rest=m.amount-spent;
+  const text=ids.length?`${chosen?"Parti dans":"Sans doute parti dans"} : ${ids.map(label).join(", ")}${!ids.includes("fin")&&rest>0.005?" · reste "+cents(rest):""}`:"C'était pour quoi ?";
+  const chips=linking==m.id?`<div>${[...near.slice(0,8).map(t=>t.id),"fin"].map(id=>`<button class="tag ${ids.includes(id)?"on":""}" data-link="${esc(m.id)}" data-exp="${esc(id)}" aria-pressed="${ids.includes(id)}">${label(id)}</button>`).join(" ")}</div>`:"";
+  return `<div class="card">${line(day_(m.date)+" · "+m.compte,cents(m.amount),"#ffc94d")}<div class="soft">${text}</div>${chips}
+   ${!chosen&&ids.length?`<button class="tag on" data-link="${esc(m.id)}" data-keep="${esc(ids.join(","))}">Oui, c'est ça</button> `:""}<button class="tag" data-linking="${esc(m.id)}">${linking==m.id?"Fermer":"Choisir les dépenses"}</button></div>`}).join("");
+ return `${took>put?`<div class="card bad">⚠️ L'épargne diminue : −${cents(took-put)} depuis janvier</div>`:""}
+ <h2>🐷 Épargne ${year}</h2><div class="card">${line("Mis de côté",cents(put),"#6ee7a0")}${bar(put,"#6ee7a0")}${line("Repris",cents(took),"#ffc94d")}${bar(took,"#ffc94d")}
+ <div class="soft" style="margin-top:10px">Par mois : mis / repris</div>${past}</div>${taken?`<h2>Retraits du mois</h2>${taken}`:""}`}
 function viewMonth(){
  const l=scoped().filter(t=>t.month==month), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
  const c=carry(), rest=c.missing?sum(i)-sum(o):c.end, other=c.missing?0:c.end-c.before-sum(i.filter(t=>!t.sav))+sum(o), cats=Object.entries(byCat(o)).sort((a,b)=>b[1]-a[1]), max=cats[0]?.[1]||1;
@@ -155,6 +179,7 @@ function viewMonth(){
    ?`<div class="soft">Sans le reste du mois précédent. Pour l'ajouter, encodez le solde : ${c.missing.map(a=>VIEWS[a]).join(", ")} (dans ⚙️ Réglages).</div>`
    :`<div class="soft">Reporté du mois précédent : <b>${eur(c.before)}</b>${Math.abs(other)>=1?`<br>Épargne et virements : ${other>0?"+":""}${eur(other)}`:""}</div>`}</div>
  <div class="two"><div class="card">Rentré<b class="ok">${eur(sum(i))}</b></div><div class="card">Dépensé<b>${eur(sum(o))}</b></div></div>
+ ${savingsBlock()}
  <h2>Où est parti l'argent ?</h2><div class="card">${cats.map(([c,v])=>block("o"+c,c,v,Math.max(2,v/max*100),o.filter(t=>t.cat==c),"out")).join("")||"Rien ce mois-ci."}</div>
  <h2>D'où vient l'argent ?</h2><div class="card">${Object.entries(byCat(i)).map(([c,v])=>block("i"+c,c,v,0,i.filter(t=>t.cat==c),"in")).join("")||"Rien ce mois-ci."}</div>`}
 function viewCompare(){
@@ -449,6 +474,10 @@ document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)
  if(twoClick(b))return;
  if(b.dataset.bankconnect) return bankCall("connect",{banque:b.dataset.bankconnect,qui:b.dataset.qui},"Préparation…");
  if(b.id=="bankcode") return bankCall("code",{url:$("#bankurl").value},"Vérification…");
+ if(b.dataset.linking){linking=linking==b.dataset.linking?null:b.dataset.linking;return draw()}
+ if(b.dataset.link){const k=b.dataset.link, r=D.settings.retraits, now=r[k]||[];
+  const next=b.dataset.keep?b.dataset.keep.split(","):now.includes(b.dataset.exp)?now.filter(x=>x!=b.dataset.exp):[...now,b.dataset.exp];
+  return keep({retraits:{...r,[k]:next}})}
  if(b.dataset.dview){dview=b.dataset.dview;return draw()}
  if(b.id=="banksync") return bankCall("sync",{},"Lecture en cours…");
  if(b.id=="mealconnect") return mealCall("connect",{id:$("#mealid").value,mdp:$("#mealpw").value},"Connexion à Pluxee…");

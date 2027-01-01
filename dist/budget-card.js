@@ -86,6 +86,26 @@ class BudgetCard extends HTMLElement {
     return `ha-card{background:${card};color:${ink};--primary-text-color:${ink};--secondary-text-color:${soft};--divider-color:${line};--success-color:${ok};--warning-color:${bad};--primary-color:${accent}}`;
   }
 
+  // Salaire, épargne du mois et de l'année ; alerte si on reprend plus qu'on ne met.
+  savings(y, m, data, cents, eur) {
+    const hist = (this.state && this.state.attributes.historique) || {};
+    const upto = `${y}-${String(m + 1).padStart(2, "0")}`;
+    const year = Object.keys(hist).filter((k) => k.startsWith(y + "-") && k <= upto).reduce((a, k) => {
+      const ep = hist[k].ep || [0, 0];
+      return [a[0] + ep[0], a[1] + ep[1]];
+    }, [0, 0]);
+    if (!data || (!year[0] && !year[1])) return "";
+    const ep = data.ep || [0, 0];
+    const line = (n, v, style) => `<div style="display:flex;justify-content:space-between;gap:10px;margin:4px 0;${style || ""}"><span>${n}</span><b>${v}</b></div>`;
+    return `<div style="border-top:1px solid #ffffff1f;margin-top:10px;padding-top:10px">
+      ${data.sal ? line("Salaire", eur(data.sal)) : ""}
+      ${line("🐷 Pris sur l'épargne", eur(ep[1]), "color:#ffc94d")}
+      ${line("⬆️ Mis de côté", eur(ep[0]), "color:#6ee7a0")}
+      ${line(y + " : mis " + eur(year[0]), "repris " + eur(year[1]), "opacity:.75;font-size:13px")}
+      ${year[1] > year[0] ? `<div style="border:1px solid #ff7a6b;border-radius:16px;padding:10px;margin-top:8px;font-size:13px">⚠️ Tu as repris ${eur(year[1] - year[0])} de plus que mis</div>` : ""}
+    </div>`;
+  }
+
   // Style « Aurore » : grand montant fin, anneaux concentriques, puis la liste.
   aurora(x) {
     const { esc, eur, cents, m, y, data, budgets, repas, start, meal, later, alerts } = x;
@@ -128,6 +148,7 @@ class BudgetCard extends HTMLElement {
       rows = cats.map(([n, v], i) => row(n, eur(v), HUES[i])).join("");
     }
     if (vue === "mois" && alerts.length) rows = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + rows;
+    if (vue === "mois") rows += this.savings(y, m, data, cents, eur);
     const name = (this.config.titre || { mois: "Dépenses", budgets: "Budgets", repas: "Titres-repas" }[vue]).replace(/ du mois$/i, "");
     const date = MONTHS[m][0].toUpperCase() + MONTHS[m].slice(1) + (y === new Date().getFullYear() ? "" : " " + y);
     this.shadowRoot.innerHTML = `<style>
