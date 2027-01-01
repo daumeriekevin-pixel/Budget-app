@@ -3,7 +3,7 @@
 Les opérations sont gardées brutes. Le classement est refait à chaque affichage
 à partir des réglages : changer un réglage reclasse tout l'historique.
 """
-import csv, hashlib, html, io, re
+import calendar, csv, datetime, hashlib, html, io, re
 
 # Les fichiers que l'on peut ajouter. « marine_ » désigne la ou le partenaire ; « _ep » une épargne.
 ACCOUNTS = {"bnp": "BNP", "bnp_ep": "Épargne BNP", "revolut": "Revolut perso", "commun": "Compte commun",
@@ -197,7 +197,96 @@ def view(transactions, cfg):
             if key not in cfg["corrections"]:
                 t["cat"] = "Prime"
         t["month"] = following(cal) if cal in days and t["date"] >= days[cal] else cal
+    for t in items:
+        charge = t["kind"] == "out" and not t.get("int") and charge_of(t["label"], cfg)
+        if charge:
+            t["charge"] = charge["id"]
     return sorted(items, key=lambda x: x["date"], reverse=True)
+
+
+def charge_of(label, cfg):
+    """La charge fixe à laquelle correspond ce bénéficiaire, s'il y en a une."""
+    for c in cfg.get("charges", []):
+        if has([w for w in c["mots"] if w.strip()], label):
+            return c
+    return None
+
+
+def shifted(month, n):
+    total = int(month[:4]) * 12 + int(month[5:7]) - 1 + n
+    return f"{total // 12}-{total % 12 + 1:02d}"
+
+
+def due_date(charge, month):
+    y, m = int(month[:4]), int(month[5:7])
+    return datetime.date(y, m, min(charge["jour"], calendar.monthrange(y, m)[1]))
+
+
+def occurrence(charge, date):
+    """Le mois dont l'échéance est la plus proche : un prélèvement en retard le 1er
+    reste celui du mois d'avant."""
+    day = datetime.date.fromisoformat(date)
+    months = [shifted(date[:7], n) for n in range(-12, 13)]
+    if charge["mois"]:
+        months = [m for m in months if int(m[5:]) == charge["mois"]]
+    return min(months, key=lambda m: abs((due_date(charge, m) - day).days))
+
+
+def check(items, cfg, month):
+    """Compare les charges fixes d'un mois civil avec ce qui a été prélevé."""
+    last = {}
+    for t in items:
+        last[t["acc"]] = max(t["date"], last.get(t["acc"], ""))
+    out = []
+    for c in cfg.get("charges", []):
+        if month < c["depuis"] or c["mois"] and int(month[5:]) != c["mois"]:
+            continue
+        own = [t for t in items if t.get("charge") == c["id"]]
+        hits = [t for t in own if occurrence(c, t["date"]) == month]
+        paid = round(sum(t["amount"] for t in hits), 2)
+        gap = round(paid - c["montant"], 2)
+        acc = own[0]["acc"] if own else "bnp"
+        if not hits:
+            covered = last.get(acc, "") >= (due_date(c, month) + datetime.timedelta(days=5)).isoformat()
+            state = "manque" if covered else "avenir"
+        elif gap > c["seuil"]:
+            state = "double" if len(hits) > 1 else "plus"
+        elif -gap > c["seuil"]:
+            state = "moins"
+        else:
+            state = "ok"
+        out.append({"id": c["id"], "nom": c["nom"], "mois": month, "jour": c["jour"], "attendu": c["montant"],
+                    "paye": paid, "ecart": gap if hits else 0, "etat": state, "commun": c["commun"],
+                    "dates": sorted(t["date"] for t in hits)})
+    return out
+
+
+SIDES = {"plus": "contre", "double": "contre", "moins": "pour", "manque": "attente"}
+
+
+def alerts(items, cfg, today):
+    """Les écarts du mois en cours et du précédent que personne n'a encore marqués « vu »."""
+    out = []
+    for month in (shifted(today[:7], -1), today[:7]):
+        for line in check(items, cfg, month):
+            key = f'{line["id"]}|{month}|{line["paye"]:.2f}'
+            if line["etat"] in SIDES and key not in cfg["vus"]:
+                out.append({**line, "cle": key, "sens": SIDES[line["etat"]]})
+    return out
+
+
+def euros(v):
+    return f"{v:.2f}".replace(".", ",") + " €"
+
+
+def describe(a):
+    month = f'{a["mois"][5:]}/{a["mois"][:4]}'
+    if a["etat"] == "manque":
+        return f'🟠 {a["nom"]} ({month}) : pas encore prélevé ({euros(a["attendu"])})'
+    if a["etat"] == "moins":
+        return f'🟢 {a["nom"]} ({month}) : {euros(-a["ecart"])} de moins, en ta faveur'
+    twice = " en plusieurs fois" if a["etat"] == "double" else ""
+    return f'🔴 {a["nom"]} ({month}) : {euros(a["ecart"])} de plus{twice}, en ta défaveur'
 
 
 def partner_costs(transactions, cfg, items):
@@ -208,7 +297,8 @@ def partner_costs(transactions, cfg, items):
             continue
         up = t["label"].upper()
         cat = cfg["corrections"].get("out|" + up, category(up, cfg))
-        if not cfg["exceptions"].get(t["id"], cat in cfg["communes"]):
+        charge = charge_of(t["label"], cfg)
+        if not cfg["exceptions"].get(t["id"], charge["commun"] if charge else cat in cfg["communes"]):
             continue
         cal = t["date"][:7]
         out.append({"id": t["id"], "date": t["date"], "label": t["label"], "amount": round(-t["v"], 2), "cat": cat,

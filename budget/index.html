@@ -38,6 +38,9 @@ label{display:block;margin:14px 0 4px;font-size:15px;color:var(--soft)}input[typ
 .line input{font:inherit;font-size:16px}
 .file{flex-shrink:0;display:inline-block;margin:0;cursor:pointer;color:var(--on);white-space:nowrap;align-self:center}
 .drop{outline:3px dashed var(--blue)}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tabs button{min-height:46px;border:1px solid var(--blue);border-radius:12px;background:none;font-size:15px;font-weight:600}.tabs button.on{background:var(--blue);color:var(--on)}
+.alert{display:block;width:100%;text-align:left}.xbox input[type=number],select.full{font:inherit;font-size:16px;width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.two .btn2,.btn2{border:1px solid var(--blue);background:none;border-radius:12px;padding:10px 12px;font-size:15px;margin-top:8px}.check{display:flex;gap:10px;align-items:center}.check div{flex:1}
 </style></head><body><main id="app"><p>Chargement…</p></main>
 <nav><button data-p="month" class="on"><span>🏠</span>Le mois</button><button data-p="two"><span>🤝</span>À deux</button><button data-p="compare"><span>📊</span>Avant / après</button><button data-p="add"><span>➕</span>Ajouter</button><button data-p="set"><span>⚙️</span>Réglages</button></nav>
 <script>
@@ -78,7 +81,7 @@ function viewMonth(){
  const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div>${kind=="out"&&!t.int?`<button class="tag ${isCommon(t)?"on":""}" data-com="${esc(t.id)}" aria-pressed="${isCommon(t)}">${isCommon(t)?"Commun":"Perso"}</button>`:""}<div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div>${t.int?"":`<select data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>`}</div>`).join("");
  const block=(key,title,value,width,list,kind)=>`<button class="cat" data-c="${esc(key)}"><div class="row"><span>${esc(title)}</span><b>${eur(value)}</b></div>${width?`<div class="bar" style="width:${width}%"></div>`:""}</button>${open==key?lines(list,kind):""}`;
  const title=!c.missing?(rest>=0?"Il vous reste":"Vous êtes à découvert"):view=="all"?(rest>=0?"Il vous reste":"Vous avez dépensé en trop"):(rest>=0?"En plus ce mois-ci":"En moins ce mois-ci");
- return views()+balance()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div>${c.missing
+ return banner()+views()+balance()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div>${c.missing
    ?`<div class="soft">Sans le reste du mois précédent. Pour l'ajouter, encodez le solde : ${c.missing.map(a=>VIEWS[a]).join(", ")} (dans ⚙️ Réglages).</div>`
    :`<div class="soft">Reporté du mois précédent : <b>${eur(c.before)}</b>${Math.abs(other)>=1?`<br>Épargne et virements : ${other>0?"+":""}${eur(other)}`:""}</div>`}</div>
  <div class="two"><div class="card">Rentré<b class="ok">${eur(sum(i))}</b></div><div class="card">Dépensé<b>${eur(sum(o))}</b></div></div>
@@ -118,8 +121,33 @@ const otherMoved=()=>{const names=D.settings.categories.map(x=>x.nom), r=Object.
  return r?fold("↪️","Autres déplacements","Vers des catégories sans liste de mots",r):""};
 const catBox=(n,m,open)=>`<details class="card fold cbox" ${open?"open":""}><summary><span>🏷️</span><div><b>${esc(n||"Nouvelle catégorie")}</b><small>${m.length} mot(s)${Object.values(D.settings.corrections).filter(c=>c==n).length?" · "+Object.values(D.settings.corrections).filter(c=>c==n).length+" déplacé(s)":""}</small></div></summary><label>Nom</label><input type="text" class="cname" data-old="${esc(n)}" value="${esc(n)}" aria-label="Nom de la catégorie">${list("mots","Mots cherchés dans le nom du bénéficiaire",m,"ajouter un mot")}${n?movedBox(n):""}<button class="link" data-delcat>🗑️ Supprimer la catégorie</button></details>`;
 const amount=v=>v.toFixed(2).replace(".",",");
-// Dépense commune : le choix fait sur la dépense, sinon celui de sa catégorie.
-const isCommon=t=>D.settings.exceptions[t.id]??D.settings.communes.includes(t.cat);
+// Dépense commune : le choix fait sur la dépense, sinon celui de sa charge fixe, sinon celui de sa catégorie.
+const chargeById=id=>D.settings.charges.find(c=>c.id==id);
+const isCommon=t=>D.settings.exceptions[t.id]??(chargeById(t.charge)?chargeById(t.charge).commun:D.settings.communes.includes(t.cat));
+const ICON={contre:"🔴",pour:"🟢",attente:"🟠"};
+const SIDE={plus:"contre",double:"contre",moins:"pour",manque:"attente"};
+const jour=d=>d.slice(8)+"/"+d.slice(5,7);
+const note=l=>l.etat=="ok"?"passé le "+l.dates.map(jour).join(" et "):l.etat=="avenir"?"attendu vers le "+l.jour:l.etat=="manque"?"pas encore prélevé, attendu vers le "+l.jour:l.etat=="moins"?`${cents(-l.ecart)} de moins que prévu, en ta faveur`:`${cents(l.ecart)} de plus que prévu${l.etat=="double"?` (${l.dates.length} prélèvements)`:""}, en ta défaveur`;
+// Bandeau en haut de « Le mois ».
+function banner(){
+ if(!D.settings.charges.length) return "";
+ const a=D.alertes; if(!a.length) return `<button class="card alert" data-p="check">✅ Charges fixes : rien à signaler ›</button>`;
+ const total=s=>a.filter(x=>x.sens==s).reduce((n,x)=>n+Math.abs(x.ecart),0), parts=[];
+ if(total("contre")) parts.push(`🔴 ${cents(total("contre"))} en ta défaveur`);
+ if(total("pour")) parts.push(`🟢 ${cents(total("pour"))} en ta faveur`);
+ const wait=a.filter(x=>x.sens=="attente").length; if(wait) parts.push(`🟠 ${wait} pas encore prélevé(s)`);
+ return `<button class="card alert" data-p="check"><b>${a.length} charge(s) à vérifier ›</b><br>${parts.join("<br>")}</button>`}
+let checkMonth;
+function viewCheck(){
+ const keys=Object.keys(D.checks).sort(), now=new Date().toISOString().slice(0,7);
+ if(!keys.includes(checkMonth)) checkMonth=keys.includes(D.alertes[0]?.mois)?D.alertes[0].mois:keys.includes(now)?now:keys.at(-1);
+ const i=keys.indexOf(checkMonth), rows=[...(D.checks[checkMonth]||[])].sort((a,b)=>(a.etat in SIDE?0:1)-(b.etat in SIDE?0:1));
+ const alerts=D.alertes.map(a=>`<div class="card"><b>${ICON[a.sens]} ${esc(a.nom)}</b> <span class="soft">${name(a.mois)}</span><div>${note(a)}</div>${a.etat=="manque"?"":`<div class="soft">Prévu ${cents(a.attendu)}, prélevé ${cents(a.paye)}</div>`}<button class="btn2" data-seen="${esc(a.cle)}">C'est vu</button> ${a.etat=="plus"||a.etat=="moins"?`<button class="btn2" data-normal="${esc(a.cle)}">Nouveau montant normal</button>`:""}</div>`).join("");
+ return `<h1>Les charges sont-elles justes ?</h1>${message?`<div class="card">${message}</div>`:""}${alerts}
+ ${keys.length?`<div class="month"><button data-cm="${keys[i-1]||""}" ${i<1?"disabled":""} aria-label="Mois précédent">‹</button><b>${name(checkMonth)}</b><button data-cm="${keys[i+1]||""}" ${i>=keys.length-1?"disabled":""} aria-label="Mois suivant">›</button></div>
+ <div class="card">${rows.map(l=>`<div class="line check"><span>${l.etat=="ok"?"✅":l.etat=="avenir"?"⏳":ICON[SIDE[l.etat]]}</span><div>${esc(l.nom)}<div class="soft">${note(l)}</div></div><b>${cents(l.paye||l.attendu)}</b></div>`).join("")}</div>`:`<div class="card">Aucune charge enregistrée : ⚙️ Réglages, onglet Charges.</div>`}`}
+// Charges fixes communes attendues pendant un mois.
+const planned=m=>D.settings.charges.filter(c=>c.commun&&(!c.mois||c.mois==+m.slice(5))).reduce((a,c)=>a+c.montant,0);
 function viewTwo(){
  const c=D.settings, her=c.partenaire_nom||"Partenaire", meHas=c.mon_prenom?c.mon_prenom+" a payé":"Tu as payé";
  const real=D.tx.filter(t=>t.month==month&&!t.int), list=real.filter(t=>t.kind=="out"&&isCommon(t));
@@ -137,7 +165,7 @@ function viewTwo(){
  const t0=new Date(), running=month>=`${t0.getFullYear()}-${String(t0.getMonth()+1).padStart(2,"0")}`;
  return `<h1>À deux</h1>${message?`<div class="card">${message}</div>`:""}
  ${monthBar()}
- <div class="card big">${running?`<div>⏳ Mois en cours</div><div class="soft">${esc(her)} a versé <b>${eur(hers)}</b> pour <b>${eur(total)}</b> de charges jusqu'ici. Le 50/50 se calcule quand le mois est fini.</div>`:Math.round(gap)==0?`<div class="v ok">🙂 Équitable</div>`:`<div>Pour que ce soit 50/50</div><div class="v">${eur(Math.abs(gap))}</div><div>${gap>0?`à verser en plus par ${esc(her)}`:`à rendre à ${esc(her)}`}</div>`}</div>
+ <div class="card big">${running?`<div>⏳ Mois en cours</div><div class="soft">${esc(her)} a versé <b>${eur(hers)}</b> pour <b>${eur(total)}</b> de charges jusqu'ici. Le 50/50 se calcule quand le mois est fini.</div>${planned(month)?`<p>Charges fixes prévues : <b>${eur(planned(month))}</b>, soit <b>${eur(planned(month)/2)}</b> chacun.</p>`:""}`:Math.round(gap)==0?`<div class="v ok">🙂 Équitable</div>`:`<div>Pour que ce soit 50/50</div><div class="v">${eur(Math.abs(gap))}</div><div>${gap>0?`à verser en plus par ${esc(her)}`:`à rendre à ${esc(her)}`}</div>`}</div>
  ${running?"":`<div class="card">${who(meHas,mine,total-due)}${who(her+" a payé",hers,due)}</div>`}
  <h2>Charges communes : ${eur(total)}</h2>
  <div class="card">${cats.map(([n,v])=>`<div class="line row"><span>${esc(n)}</span><b>${eur(v)}</b></div>`).join("")}${extras.map(e=>`<div class="line row"><span>${esc(e.label)} <small class="soft">payé par ${esc(her)}</small></span><span><b>${eur(e.montant)}</b> <button class="link" data-delextra="${e.i}" aria-label="Retirer ${esc(e.label)}">×</button></span></div>`).join("")||""}${total?"":"Rien ce mois-ci."}</div>
@@ -164,17 +192,40 @@ const colors=c=>`<div class="themes">${Object.entries(THEMES).map(([k,[n,col]])=
 function viewSet(){const c=D.settings;
  const solde=(k,n)=>{const s=D.soldes[k], v=s?amount(s.montant):"";
   return `<label for="s_${k}">${n}</label><div class="add"><input type="text" inputmode="decimal" id="s_${k}" data-solde="${k}" data-old="${v}" value="${v}" placeholder="0,00"><b>€</b></div>${s?`<small class="soft">encodé le ${s.date.split("-").reverse().join("/")}</small>`:""}`};
+ const her=esc(c.partenaire_nom||"Partenaire"), pane=(k,body)=>`<section data-pane="${k}" ${k==setTab?"":"hidden"}>${body}</section>`;
+ const phones=[...new Set([...D.phones,...c.notifier])];
  return `<h1>Réglages</h1>${message?`<div class="card">${message}</div>`:""}
- ${fold("🎨","Couleurs","Pour l'appli et la carte",colors(c),true)}
- ${fold("💶","Soldes des comptes","Ce que la banque affiche aujourd'hui",`<h2>🙋 Toi</h2>${solde("bnp","BNP")+solde("bnp_ep","Épargne BNP")+solde("revolut","Revolut")+solde("revolut_ep","Épargne Revolut")}<h2>👥 ${esc(c.partenaire_nom||"Partenaire")}</h2>${solde("marine_bnp","BNP")+solde("marine_bnp_ep","Épargne BNP")+solde("marine_revolut","Revolut")+solde("marine_revolut_ep","Épargne Revolut")}<h2>🤝 Commun</h2>${solde("commun","Compte courant")+solde("commun_ep","Compte épargne")}`,true)}
- ${fold("🙋","Toi",c.mes_ibans.length+" compte(s)",list("mes_noms","Ton nom sur les relevés",c.mes_noms,"NOM Prénom")+list("mes_ibans","Tes numéros de compte",c.mes_ibans,"BE…"))}
- ${fold("👥",esc(c.partenaire_nom||"Partenaire"),"Nom et comptes",`<label for="partenaire_nom">Prénom affiché</label><input type="text" id="partenaire_nom" value="${esc(c.partenaire_nom)}">`+list("partenaire_mots","Nom sur les relevés",c.partenaire_mots,"NOM")+list("partenaire_ibans","Numéros de compte",c.partenaire_ibans,"BE…"))}
+ <div class="tabs">${Object.entries(TABS).map(([k,n])=>`<button data-tab="${k}" class="${k==setTab?"on":""}">${n}</button>`).join("")}</div>
+ ${pane("charges",`<p class="soft">Les montants qui reviennent. Après un import, l'app vérifie ce qui a été prélevé.</p><div id="charges">${[...c.charges].sort((a,b)=>b.montant-a.montant).map(x=>chargeBox(x)).join("")}</div><div class="card row"><span>Commun par mois</span><b>${cents(c.charges.filter(x=>x.commun&&!x.mois).reduce((a,x)=>a+x.montant,0))}</b></div><button class="card wide" id="newcharge">➕ Ajouter une charge</button>`)}
+ ${pane("cats",`<p class="soft">La première catégorie qui correspond gagne.</p><div id="cats">${c.categories.map(x=>catBox(x.nom,x.mots)).join("")}</div><button class="card wide" id="newcat">➕ Nouvelle catégorie</button>${otherMoved()}`)}
+ ${pane("comptes",`${fold("💶","Soldes des comptes","Ce que la banque affiche aujourd'hui",`<h2>🙋 Toi</h2>${solde("bnp","BNP")+solde("bnp_ep","Épargne BNP")+solde("revolut","Revolut")+solde("revolut_ep","Épargne Revolut")}<h2>👥 ${her}</h2>${solde("marine_bnp","BNP")+solde("marine_bnp_ep","Épargne BNP")+solde("marine_revolut","Revolut")+solde("marine_revolut_ep","Épargne Revolut")}<h2>🤝 Commun</h2>${solde("commun","Compte courant")+solde("commun_ep","Compte épargne")}`,true)}
+ ${fold("🔢","Numéros de compte","Pour reconnaître les virements",list("mes_ibans","Tes numéros de compte",c.mes_ibans,"BE…")+list("partenaire_ibans","Numéros de compte de "+her,c.partenaire_ibans,"BE…"))}`)}
+ ${pane("personnes",`${fold("🙋","Toi","Prénom et nom sur les relevés",`<label for="mon_prenom">Prénom affiché</label><input type="text" id="mon_prenom" value="${esc(c.mon_prenom)}">`+list("mes_noms","Ton nom sur les relevés",c.mes_noms,"NOM Prénom"),true)}
+ ${fold("👥",her,"Prénom et nom sur les relevés",`<label for="partenaire_nom">Prénom affiché</label><input type="text" id="partenaire_nom" value="${esc(c.partenaire_nom)}">`+list("partenaire_mots","Nom sur les relevés",c.partenaire_mots,"NOM"))}
  ${fold("🏢","Employeur","Pour reconnaître le salaire",list("employeur","Nom sur les relevés",c.employeur,"nom de la société"))}
- <h2>Catégories</h2><p class="soft">La première catégorie qui correspond gagne.</p>
- <div id="cats">${c.categories.map(x=>catBox(x.nom,x.mots)).join("")}</div><button class="card wide" id="newcat">➕ Nouvelle catégorie</button>
- ${otherMoved()}
- ${fold("📄","Fichier de réglages","Charger un fichier .json",`<input type="file" id="cfgfile" accept=".json,application/json">`)}
+ ${fold("🔔","Notifications","Quand une charge ne correspond pas",phones.map(p=>`<label><input type="checkbox" class="phone" value="${esc(p)}" ${c.notifier.includes(p)?"checked":""}> ${esc(p.replace("mobile_app_","").replaceAll("_"," "))}</label>`).join("")||"Aucun téléphone avec l'application Home Assistant.",true)}`)}
+ ${pane("style",`${fold("🎨","Couleurs","Pour l'appli et la carte",colors(c),true)}${fold("📄","Fichier de réglages","Charger un fichier .json",`<input type="file" id="cfgfile" accept=".json,application/json">`)}`)}
  <div class="savebar"><button class="btn save" id="save">💾 Enregistrer</button></div>`}
+const TABS={charges:"Charges",cats:"Catégories",comptes:"Comptes",personnes:"Personnes",style:"Apparence"};
+let setTab="charges";
+const MOIS=["chaque mois",...Array.from({length:12},(_,i)=>"en "+new Date(2000,i,15).toLocaleDateString("fr-BE",{month:"long"})+" seulement")];
+const today=()=>{const d=new Date(); return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function chargeBox(c,open){const who=c.commun?"Commun":"Perso";
+ return `<details class="card fold xbox" data-id="${esc(c.id)}" ${open?"open":""}><summary><span>📌</span><div><b>${esc(c.nom||"Nouvelle charge")}</b><small>le ${c.jour} ${c.mois?MOIS[c.mois].replace(" seulement",""):"de chaque mois"} · ${who}</small></div><b>${cents(c.montant)}</b></summary>
+ <label>Nom</label><input type="text" class="x_nom" value="${esc(c.nom)}" aria-label="Nom de la charge">
+ <label>Montant (€)</label><input type="text" inputmode="decimal" class="x_montant" value="${c.montant?amount(c.montant):""}" aria-label="Montant">
+ <label>Jour du prélèvement</label><input type="number" min="1" max="31" class="x_jour" value="${c.jour}" aria-label="Jour du mois">
+ <label>Quand</label><select class="full x_mois" aria-label="Quels mois">${MOIS.map((m,i)=>`<option value="${i}" ${i==c.mois?"selected":""}>${m}</option>`).join("")}</select>
+ ${list("cmots","Mots cherchés sur le relevé",c.mots,"nom du bénéficiaire")}
+ <label>Alerter si l'écart dépasse (€)</label><input type="text" inputmode="decimal" class="x_seuil" value="${amount(c.seuil)}" aria-label="Écart toléré">
+ <label><input type="checkbox" class="x_commun" ${c.commun?"checked":""}> Charge commune</label>
+ <button class="link" data-delcharge>🗑️ Supprimer la charge</button></details>`}
+function readCharges(){return [...document.querySelectorAll(".xbox")].map(b=>{
+ const q=s=>b.querySelector(s), old=chargeById(b.dataset.id), montant=number(q(".x_montant").value)||0;
+ // Un montant corrigé ne vaut qu'à partir de ce mois : les mois passés ne sont pas re-jugés.
+ const depuis=old&&old.montant==montant?old.depuis:today().slice(0,7);
+ return {id:b.dataset.id,nom:q(".x_nom").value.trim(),montant,jour:Math.min(31,Math.max(1,Math.round(+q(".x_jour").value)||1)),mois:+q(".x_mois").value,
+  mots:values(q(".field")),commun:q(".x_commun").checked,seuil:number(q(".x_seuil").value)||0,depuis}}).filter(x=>x.nom)}
 function addChip(field){const i=field.querySelector(".add input"), v=i.value.trim();
  if(v) field.querySelector(".chips").insertAdjacentHTML("beforeend",chip(v)); i.value=""}
 const values=el=>[...el.querySelectorAll(".chip")].map(x=>x.dataset.v);
@@ -182,7 +233,9 @@ async function saveSettings(cfg){const r=await fetch("api/settings",{method:"POS
  message=r.ok?"✅ Réglages enregistrés":"❌ "+esc((await r.json()).error); await load(); scrollTo(0,0)}
 function collect(){document.querySelectorAll(".field").forEach(addChip);
  const c={...D.settings,theme:$(".themes .on")?.dataset.themeKey||D.settings.theme,partenaire_nom:$("#partenaire_nom").value.trim(),soldes:{...D.settings.soldes}};
- document.querySelectorAll(".field:not([data-key=mots])").forEach(f=>c[f.dataset.key]=values(f));
+ document.querySelectorAll(".field:not([data-key=mots]):not([data-key=cmots])").forEach(f=>c[f.dataset.key]=values(f));
+ c.charges=readCharges(); c.mon_prenom=$("#mon_prenom").value.trim();
+ c.notifier=[...document.querySelectorAll(".phone:checked")].map(x=>x.value);
  const renamed={}; document.querySelectorAll(".cname").forEach(i=>{if(i.dataset.old&&i.value.trim())renamed[i.dataset.old]=i.value.trim()});
  const shownKeys=new Set([...document.querySelectorAll("[data-moved]")].map(e=>e.dataset.moved));
  c.corrections=Object.fromEntries(Object.entries(D.settings.corrections).filter(([k])=>shownKeys.has(k)).map(([k,v])=>[k,renamed[v]||v]));
@@ -198,7 +251,7 @@ function draw(){
  paint(D.settings.theme);
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p==page));
  if(!D.tx.length&&page!="set") page="add";
- $("#app").innerHTML={month:viewMonth,two:viewTwo,compare:viewCompare,add:viewAdd,set:viewSet}[page]()}
+ $("#app").innerHTML={month:viewMonth,check:viewCheck,two:viewTwo,compare:viewCompare,add:viewAdd,set:viewSet}[page]()}
 async function send(files,slot){
  const out=[]; message="Lecture en cours…"; draw();
  for(const f of files){try{const r=await fetch("api/import?compte="+slot,{method:"POST",headers:{"X-Budget":"1"},body:f}),j=await r.json();
@@ -206,6 +259,12 @@ async function send(files,slot){
  message=out.join("<br>"); month=null; await load()}
 document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)return;
  if(twoClick(b))return;
+ if(b.dataset.tab){setTab=b.dataset.tab;document.querySelectorAll("[data-pane]").forEach(x=>x.hidden=x.dataset.pane!=setTab);return document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("on",x==b))}
+ if(b.hasAttribute("data-delcharge"))return b.closest(".xbox").remove();
+ if(b.id=="newcharge")return $("#charges").insertAdjacentHTML("beforeend",chargeBox({id:"c"+Date.now().toString(36),nom:"",montant:0,jour:1,mois:0,mots:[],commun:true,seuil:1,depuis:today().slice(0,7)},true));
+ if(b.dataset.seen)return keep({vus:[...D.settings.vus,b.dataset.seen]});
+ if(b.dataset.normal){const a=D.alertes.find(x=>x.cle==b.dataset.normal); return keep({charges:D.settings.charges.map(c=>c.id==a.id?{...c,montant:a.paye,depuis:a.mois}:c)})}
+ if(b.dataset.cm){checkMonth=b.dataset.cm;return draw()}
  if(b.dataset.themeKey){paint(b.dataset.themeKey);return document.querySelectorAll(".themes button").forEach(x=>x.classList.toggle("on",x==b))}
  if(b.hasAttribute("data-add"))return addChip(b.closest(".field")); if(b.hasAttribute("data-del"))return b.parentElement.remove();
  if(b.hasAttribute("data-unmove"))return b.closest(".moved").remove();

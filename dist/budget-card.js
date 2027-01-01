@@ -101,6 +101,8 @@ class BudgetCard extends HTMLElement {
         ${diff === null ? "" : `<div class="sub ${diff >= 0 ? "ok" : "bad"}">${eur(Math.abs(diff))} de ${diff >= 0 ? "moins" : "plus"} dépensé qu'en ${MONTHS[m]} ${y - 1}</div>`}
         ${cats.map(([n, v]) => `<div class="row"><span>${esc(n)}</span><b>${eur(v)}</b></div><div class="bar" style="width:${Math.max(2, (v / max) * 100)}%"></div>`).join("")}`;
     }
+    const alerts = (this.state && this.state.attributes.alertes) || [];
+    if (alerts.length) body = `<div class="alerts">${alerts.map((a) => `<div>${esc(a.texte)}</div>`).join("")}</div>` + body;
     this.shadowRoot.innerHTML = `<style>
       ha-card{padding:16px} .head{display:flex;align-items:center;justify-content:space-between;text-transform:capitalize;font-size:1.15em}
       button{font:inherit;color:inherit;background:none;border:1px solid var(--divider-color);border-radius:50%;width:40px;height:40px;cursor:pointer}
@@ -108,6 +110,7 @@ class BudgetCard extends HTMLElement {
       .rest{font-size:2.6em;font-weight:800;text-align:center;margin-top:12px}.sub,.none{text-align:center;color:var(--secondary-text-color);margin:4px 0}
       .ok{color:var(--success-color,#1a7f4b)}.bad{color:var(--warning-color,#c2410c)}
       .two{display:flex;justify-content:space-around;margin:10px 0}
+      .alerts{border:1px solid var(--warning-color,#c2410c);border-radius:12px;padding:8px 12px;margin-top:12px}.alerts div{margin:4px 0}
       .row{display:flex;justify-content:space-between;margin-top:10px}.bar{height:6px;border-radius:6px;background:var(--primary-color)}
       ${this.colors()}
     </style>

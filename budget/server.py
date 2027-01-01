@@ -1,4 +1,4 @@
-import datetime, json, os, threading, time, urllib.parse, urllib.request
+import datetime, json, os, re, threading, time, urllib.parse, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import core
 
@@ -102,6 +102,18 @@ def check_settings(new):
         if not (isinstance(e, dict) and isinstance(e.get("montant"), (int, float))
                 and isinstance(e.get("mois"), str) and isinstance(e.get("label"), str)):
             raise ValueError("Dépense ajoutée incorrecte.")
+    for c in out["charges"]:
+        ok = (isinstance(c, dict) and str(c.get("nom", "")).strip() and isinstance(c.get("id"), str)
+              and isinstance(c.get("montant"), (int, float)) and isinstance(c.get("seuil"), (int, float))
+              and type(c.get("jour")) is int and 1 <= c["jour"] <= 31
+              and type(c.get("mois")) is int and 0 <= c["mois"] <= 12
+              and isinstance(c.get("mots"), list) and all(isinstance(w, str) for w in c["mots"])
+              and isinstance(c.get("commun"), bool) and isinstance(c.get("depuis"), str))
+        if not ok:
+            raise ValueError("Chaque charge doit avoir un nom, un montant et un jour entre 1 et 31.")
+    if not all(isinstance(v, str) for v in out["vus"]):
+        raise ValueError("Réglage incorrect : vus")
+    out["notifier"] = [n for n in out["notifier"] if isinstance(n, str) and re.fullmatch(r"mobile_app_[a-z0-9_]+", n)]
     for c in out["categories"]:
         if not (isinstance(c, dict) and str(c.get("nom", "")).strip() and isinstance(c.get("mots"), list)):
             raise ValueError("Chaque catégorie doit avoir un nom et une liste de mots.")
@@ -128,10 +140,59 @@ def data():
     names = [c["nom"] for c in cfg["categories"]]
     partner = cfg["partenaire_nom"] or "Partenaire"
     items = core.view(db["tx"].values(), cfg)
-    return {"hers": core.partner_costs(db["tx"].values(), cfg, items), "tx": items, "imports": db["imports"], "settings": cfg,
+    today = datetime.date.today().isoformat()
+    first = min((t["date"][:7] for t in items), default=today[:7])
+    months = [m for m in (core.shifted(today[:7], -n) for n in range(13)) if m >= first]
+    checks = {m: lines for m in months if (lines := core.check(items, cfg, m))}
+    return {"checks": checks, "alertes": core.alerts(items, cfg, today),
+            "hers": core.partner_costs(db["tx"].values(), cfg, items), "tx": items, "imports": db["imports"], "settings": cfg,
             "soldes": core.balances(list(db["tx"].values()), cfg["soldes"]),
             "cats": {"in": ["Salaire", "Prime", partner, "Impôts", "Autres revenus"],
                      "out": names + ["Investissement", "Versé à " + partner, core.OTHER]}}
+
+
+def ha(path, body=None):
+    req = urllib.request.Request(HA_API + path, None if body is None else json.dumps(body).encode(),
+                                 {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read()
+
+
+def phones():
+    """Les téléphones qui peuvent recevoir une notification."""
+    if not TOKEN:
+        return []
+    try:
+        domains = json.loads(ha("/services"))
+        return sorted(n for d in domains if d["domain"] == "notify" for n in d["services"] if n.startswith("mobile_app_"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def notify():
+    """Après un import : prévient les téléphones choisis des écarts pas encore signalés."""
+    if not TOKEN:
+        return
+    try:
+        with LOCK:
+            d = data()
+            sent = read_json(os.path.join(folder(), "alertes.json"), [])
+        new = [a for a in d["alertes"] if a["cle"] not in sent]
+        if not new or not d["settings"]["notifier"]:
+            return
+        message = "\n".join(core.describe(a) for a in new)
+        done = False
+        for phone in d["settings"]["notifier"]:
+            try:
+                ha("/services/notify/" + phone, {"title": "Budget : à vérifier", "message": message})
+                done = True
+            except OSError as e:
+                print("Notification non envoyée :", e, flush=True)
+        if done:
+            with LOCK:
+                save("alertes.json", sent + [a["cle"] for a in new])
+    except (Unavailable, OSError, ValueError) as e:
+        print("Notification non envoyée :", e, flush=True)
 
 
 def push():
@@ -139,7 +200,8 @@ def push():
     if not TOKEN:
         return
     try:
-        months = core.history(data()["tx"])
+        d = data()
+        months = core.history(d["tx"])
     except (Unavailable, OSError, ValueError) as e:
         print("Capteur non mis à jour :", e, flush=True)
         return
@@ -149,7 +211,8 @@ def push():
     m = months[last[-1]]
     body = {"state": m["e"] - m["s"], "attributes": {
         "friendly_name": "Budget reste du mois", "unit_of_measurement": "€",
-        "icon": "mdi:piggy-bank", "dernier_mois": last[-1], "historique": months, "theme": settings()["theme"]}}
+        "icon": "mdi:piggy-bank", "dernier_mois": last[-1], "historique": months, "theme": d["settings"]["theme"],
+        "alertes": [{"sens": a["sens"], "texte": core.describe(a)} for a in d["alertes"]]}}
     req = urllib.request.Request(HA_API + "/states/sensor.budget_reste", json.dumps(body).encode(),
                                  {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
     try:
@@ -193,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/api/data":
             return self.send(404, {"error": "introuvable"})
         try:
-            self.send(200, data())
+            self.send(200, {**data(), "phones": phones()})
         except Unavailable as e:
             self.send(503, {"error": str(e)})
         except (OSError, ValueError):
@@ -232,6 +295,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send(400, {"error": "Fichier non reconnu."})
         push()
+        if self.path.startswith("/api/import"):
+            notify()
         self.send(200, result)
 
 
