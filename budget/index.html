@@ -165,7 +165,7 @@ function viewCompare(){
  const before=now.map(prev), pick=(ms)=>all.filter(t=>t.kind=="out"&&ms.includes(t.month));
  const a=byCat(pick(before)),b=byCat(pick(now)), gain=sum(pick(before))-sum(pick(now));
  const rows=[...new Set([...Object.keys(a),...Object.keys(b)])].map(c=>[c,(a[c]||0)-(b[c]||0),a[c]||0,b[c]||0]).sort((x,y)=>y[1]-x[1]);
- return views()+`<h1>${year} comparé à ${year-1}</h1><div class="card big"><div>${gain>=0?"Vous avez économisé":"Vous dépensez en plus"}</div><div class="v ${gain>=0?"ok":"bad"}">${eur(Math.abs(gain))}</div><div class="soft">${now.length} mois comparé(s), jusqu'à ${name(now.at(-1))}. Ajoutez bien les 3 fichiers pour chaque mois.</div></div>
+ return views()+`<h1>${year} comparé à ${year-1}</h1><div class="card big"><div>${gain>=0?"Vous avez économisé":"Vous dépensez en plus"}</div><div class="v ${gain>=0?"ok":"bad"}">${eur(Math.abs(gain))}</div><div class="soft">${now.length} mois comparé(s), jusqu'à ${name(now.at(-1))}. Les comptes connectés se mettent à jour tout seuls.</div></div>
  <div class="card">${rows.map(([c,g,x,y])=>`<div class="line"><div class="row"><span>${esc(c)}</span><b class="${g>=0?"ok":"bad"}">${g>=0?"👍 gagné":"👎 en plus"} ${eur(Math.abs(g))}</b></div><div class="soft">${year-1} : ${eur(x)} → ${year} : ${eur(y)}</div>${aurora()?[[year-1,x,"#d4cee8"],[year,y,g>=0?"#6ee7a0":"#ff7a6b"]].map(([n,v,col])=>`<div class="pair"><span>${n}</span><div class="bar" style="--w:${v/Math.max(x,y,1)*100}%;--fill:${col}"></div></div>`).join(""):""}</div>`).join("")}</div>`}
 // Direct : les dernières dépenses, un tableau par personne.
 function viewDirect(){
