@@ -115,6 +115,7 @@ def data():
     names = [c["nom"] for c in cfg["categories"]]
     partner = cfg["partenaire_nom"] or "Partenaire"
     return {"tx": core.view(db["tx"].values(), cfg), "imports": db["imports"], "settings": cfg,
+            "soldes": core.balances(list(db["tx"].values()), cfg["soldes"]),
             "cats": {"in": ["Salaire", "Prime", partner, "Impôts", "Autres revenus"],
                      "out": names + ["Investissement", "Versé à " + partner, core.OTHER]}}
 
@@ -199,6 +200,16 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/settings":
                 with LOCK:
                     save("reglages.json", check_settings(json.loads(body)))
+                result = {"ok": True}
+            elif self.path == "/api/solde":
+                r = json.loads(body)
+                if r["acc"] not in core.ACCOUNTS:
+                    raise ValueError("Compte inconnu.")
+                with LOCK:
+                    cfg = settings()
+                    cfg["soldes"][r["acc"]] = {"montant": round(float(r["montant"]), 2),
+                                               "date": datetime.date.today().isoformat()}
+                    save("reglages.json", cfg)
                 result = {"ok": True}
             elif self.path == "/api/rule":
                 r = json.loads(body)

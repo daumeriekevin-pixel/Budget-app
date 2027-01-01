@@ -145,6 +145,13 @@ def following(month):
     return f"{y + m // 12}-{m % 12 + 1:02d}"
 
 
+def balances(transactions, known):
+    """Solde de chaque compte : le montant encodé à une date, plus les opérations qui suivent."""
+    return {acc: {"montant": round(s["montant"] + sum(t["v"] for t in transactions
+                  if t["acc"] == acc and not t["savings"] and t["date"] > s["date"]), 2), "date": s["date"]}
+            for acc, s in known.items()}
+
+
 def view(transactions, cfg):
     items = []
     for t in transactions:

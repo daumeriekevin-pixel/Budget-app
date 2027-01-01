@@ -21,5 +21,6 @@
     {"nom": "Taxes", "mots": ["SERVICE PUBLIC", "FINANCES", "VILLE DE", "COMMUNE DE"]},
     {"nom": "Frais bancaires", "mots": ["^FRAIS", "COÛTS"]}
   ],
-  "corrections": {}
+  "corrections": {},
+  "soldes": {}
 }

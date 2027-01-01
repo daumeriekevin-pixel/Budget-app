@@ -44,13 +44,21 @@ function period(m){const d=D.tx.filter(t=>t.month==m).map(t=>t.date).sort(), f=x
  return d.length?`du ${f(d[0])} au ${f(d[d.length-1])}`:""}
 function monthBar(){const m=months(),i=m.indexOf(month);
  return `<div class="month"><button data-m="${m[i-1]||""}" ${i<1?"disabled":""} aria-label="Mois précédent">‹</button><b>${name(month)}<small style="display:block;text-align:center;font-size:13px;font-weight:400;text-transform:none">${period(month)}</small></b><button data-m="${m[i+1]||""}" ${i>=m.length-1?"disabled":""} aria-label="Mois suivant">›</button></div>`}
+function balance(){
+ const acc=view=="commun"||view=="revolut"?view:"bnp", s=D.soldes[acc], n={bnp:"BNP",commun:"compte commun",revolut:"Revolut"}[acc];
+ const value=s?s.montant.toLocaleString("fr-BE",{style:"currency",currency:"EUR"}):"";
+ return `<div class="card big">${s?`<div>Sur ton ${n}</div><div class="v">${value}</div>`:""}<details><summary class="soft">${s?"Corriger le solde":"Encoder le solde du "+n}</summary>
+ <p class="soft">Le solde affiché par la banque aujourd'hui.</p><input type="text" inputmode="decimal" id="solde" aria-label="Solde" placeholder="0,00"><button class="btn save" data-solde="${acc}">Enregistrer</button></details></div>`}
+async function saveBalance(acc){const montant=Number($("#solde").value.replace(/[\s€]/g,"").replace(",","."));
+ if(!$("#solde").value.trim()||!isFinite(montant))return;
+ await fetch("api/solde",{method:"POST",headers:{"X-Budget":"1"},body:JSON.stringify({acc,montant})}); await load()}
 function viewMonth(){
  const l=scoped().filter(t=>t.month==month), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
  const rest=sum(i)-sum(o), cats=Object.entries(byCat(o)).sort((a,b)=>b[1]-a[1]), max=cats[0]?.[1]||1;
  const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div>${t.int?"":`<select data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>`}</div>`).join("");
  const block=(key,title,value,width,list,kind)=>`<button class="cat" data-c="${esc(key)}"><div class="row"><span>${esc(title)}</span><b>${eur(value)}</b></div>${width?`<div class="bar" style="width:${width}%"></div>`:""}</button>${open==key?lines(list,kind):""}`;
  const title=view=="all"?(rest>=0?"Il vous reste":"Vous avez dépensé en trop"):(rest>=0?"En plus ce mois-ci":"En moins ce mois-ci");
- return views()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div></div>
+ return views()+balance()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div></div>
  <div class="two"><div class="card">Rentré<b class="ok">${eur(sum(i))}</b></div><div class="card">Dépensé<b>${eur(sum(o))}</b></div></div>
  <h2>Où est parti l'argent ?</h2><div class="card">${cats.map(([c,v])=>block("o"+c,c,v,Math.max(2,v/max*100),o.filter(t=>t.cat==c),"out")).join("")||"Rien ce mois-ci."}</div>
  <h2>D'où vient l'argent ?</h2><div class="card">${Object.entries(byCat(i)).map(([c,v])=>block("i"+c,c,v,0,i.filter(t=>t.cat==c),"in")).join("")||"Rien ce mois-ci."}</div>`}
@@ -95,6 +103,7 @@ async function send(files){
    out.push(r.ok?`✅ ${esc(j.account)} : ${j.added} opérations ajoutées`:`❌ ${esc(f.name)} : ${esc(j.error)}`)}catch{out.push(`❌ ${esc(f.name)} : pas de connexion`)}}
  message=out.join("<br>"); month=null; await load()}
 document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)return;
+ if(b.dataset.solde)return saveBalance(b.dataset.solde);
  if(b.id=="save")return saveSettings(collect()); if(b.id=="newcat")return $("#cats").insertAdjacentHTML("beforeend",catBox("",[]));
  if(b.dataset.p){page=b.dataset.p;message="";scrollTo(0,0)} if(b.dataset.m)month=b.dataset.m; if(b.dataset.v){view=b.dataset.v;open=null;try{localStorage.setItem("vue",view)}catch{}} if(b.dataset.c)open=open==b.dataset.c?null:b.dataset.c; draw()});
 document.addEventListener("change",async e=>{const t=e.target;
