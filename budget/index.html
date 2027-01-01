@@ -1,7 +1,9 @@
 <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Budget</title>
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--ink:#1d2733;--soft:#6b7684;--line:#e3e8ee;--ok:#1a7f4b;--bad:#c2410c;--blue:#2563eb}
-@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b212a;--ink:#eef2f6;--soft:#9aa6b4;--line:#2c3540;--ok:#4ade80;--bad:#fb923c;--blue:#60a5fa}}
+:root{--bg:#f2f7fb;--card:#ffffff;--ink:#142433;--soft:#5b7183;--line:#dbe7f0;--ok:#0f7a55;--bad:#b8470f;--blue:#0369a1;--on:#ffffff;}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1720;--card:#182431;--ink:#eef6fb;--soft:#93a8bb;--line:#27384a;--ok:#34d399;--bad:#fb923c;--blue:#38bdf8;--on:#06202e;}}
+:root[data-theme=ocean]{--bg:#f2f7fb;--card:#ffffff;--ink:#142433;--soft:#5b7183;--line:#dbe7f0;--ok:#0f7a55;--bad:#b8470f;--blue:#0369a1;--on:#ffffff;}:root[data-theme=foret]{--bg:#f2f8f4;--card:#ffffff;--ink:#14261f;--soft:#5a7269;--line:#dae9e0;--ok:#3f6f0f;--bad:#a45a06;--blue:#047857;--on:#ffffff;}:root[data-theme=braise]{--bg:#fbf6f2;--card:#ffffff;--ink:#2b1c14;--soft:#7d685d;--line:#eee0d6;--ok:#4d7c0f;--bad:#b91c1c;--blue:#c2410c;--on:#ffffff;}
+@media(prefers-color-scheme:dark){:root[data-theme=ocean]{--bg:#0f1720;--card:#182431;--ink:#eef6fb;--soft:#93a8bb;--line:#27384a;--ok:#34d399;--bad:#fb923c;--blue:#38bdf8;--on:#06202e;}:root[data-theme=foret]{--bg:#0f1714;--card:#18231f;--ink:#eef5f1;--soft:#93a89d;--line:#283a32;--ok:#a3e635;--bad:#fbbf24;--blue:#10b981;--on:#04231a;}:root[data-theme=braise]{--bg:#17110f;--card:#251b17;--ink:#faf1ec;--soft:#b29f95;--line:#3d2d26;--ok:#a3e635;--bad:#f87171;--blue:#f97316;--on:#2a1204;}}
 *{box-sizing:border-box}body{margin:0;font:18px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:0 14px 110px}
 main{max-width:640px;margin:auto}h1{font-size:22px;text-align:center}h2{font-size:18px;margin:22px 4px 8px}
 button,select,.btn{font:inherit;color:inherit;cursor:pointer}
@@ -18,7 +20,7 @@ button:disabled{opacity:.25}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex}
 nav button{flex:1;background:none;border:0;padding:12px 4px 16px;font-size:15px;color:var(--soft)}nav span{display:block;font-size:26px}
 nav button.on{color:var(--blue);font-weight:700}
-.btn{display:block;text-align:center;background:var(--blue);color:#fff;border-radius:18px;padding:26px;font-size:21px;font-weight:700}
+.btn{display:block;text-align:center;background:var(--blue);color:var(--on);border-radius:18px;padding:26px;font-size:21px;font-weight:700}
 label{display:block;margin:14px 0 4px;font-size:15px;color:var(--soft)}input[type=text]{font:inherit;font-size:16px;width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .fold summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none}.fold summary::-webkit-details-marker{display:none}
 .fold summary>span{font-size:24px}.fold summary div{flex:1}.fold summary small{display:block;color:var(--soft);font-size:14px}
@@ -27,10 +29,11 @@ label{display:block;margin:14px 0 4px;font-size:15px;color:var(--soft)}input[typ
 .chip button{border:0;background:none;font-size:20px;padding:0 8px;color:var(--soft)}
 .add{display:flex;align-items:center;gap:8px}.add input{flex:1}.add button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 12px}
 .link{border:0;background:none;color:var(--bad);padding:12px 0 0;font-size:15px}.wide{width:100%}
+.themes{display:flex;gap:8px}.themes button{flex:1;border:2px solid var(--line);background:none;border-radius:16px;padding:10px 4px;font-size:15px}.themes button.on{border-color:var(--blue);font-weight:700}.themes i{display:block;width:34px;height:34px;border-radius:50%;margin:0 auto 6px}
 .savebar{position:sticky;bottom:92px}.save{width:100%;border:0;margin:8px 0;padding:16px}
 .views{display:flex;gap:2px;margin:10px 0;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:30px;overflow-x:auto}
 .views button{flex:1 0 auto;border:0;background:none;border-radius:24px;padding:10px 8px;font-size:15px;color:var(--soft);white-space:nowrap}
-.views button.on{background:var(--blue);color:#fff;font-weight:700}
+.views button.on{background:var(--blue);color:var(--on);font-weight:700}
 .drop{outline:3px dashed var(--blue)}
 </style></head><body><main id="app"><p>Chargement…</p></main>
 <nav><button data-p="month" class="on"><span>🏠</span>Le mois</button><button data-p="compare"><span>📊</span>Avant / après</button><button data-p="add"><span>➕</span>Ajouter</button><button data-p="set"><span>⚙️</span>Réglages</button></nav>
@@ -99,10 +102,14 @@ const list=(key,label,values,hint)=>`<div class="field" data-key="${key}"><label
 const fold=(icon,title,sub,body,open)=>`<details class="card fold" ${open?"open":""}><summary><span>${icon}</span><div><b>${title}</b><small>${sub}</small></div></summary>${body}</details>`;
 const catBox=(n,m,open)=>`<details class="card fold cbox" ${open?"open":""}><summary><span>🏷️</span><div><b>${esc(n||"Nouvelle catégorie")}</b><small>${m.length} mot(s)</small></div></summary><label>Nom</label><input type="text" class="cname" value="${esc(n)}" aria-label="Nom de la catégorie">${list("mots","Mots cherchés dans le nom du bénéficiaire",m,"ajouter un mot")}<button class="link" data-delcat>🗑️ Supprimer la catégorie</button></details>`;
 const amount=v=>v.toFixed(2).replace(".",",");
+const THEMES={ocean:["Océan","#38bdf8"],foret:["Forêt","#10b981"],braise:["Braise","#f97316"]};
+const paint=t=>document.documentElement.dataset.theme=t;
+const colors=c=>`<div class="themes">${Object.entries(THEMES).map(([k,[n,col]])=>`<button data-theme-key="${k}" class="${k==c.theme?"on":""}"><i style="background:${col}"></i>${n}</button>`).join("")}</div>`;
 function viewSet(){const c=D.settings;
  const solde=(k,n)=>{const s=D.soldes[k], v=s?amount(s.montant):"";
   return `<label for="s_${k}">${n}</label><div class="add"><input type="text" inputmode="decimal" id="s_${k}" data-solde="${k}" data-old="${v}" value="${v}" placeholder="0,00"><b>€</b></div>${s?`<small class="soft">encodé le ${s.date.split("-").reverse().join("/")}</small>`:""}`};
  return `<h1>Réglages</h1>${message?`<div class="card">${message}</div>`:""}
+ ${fold("🎨","Couleurs","Pour l'appli et la carte",colors(c),true)}
  ${fold("💶","Soldes des comptes","Ce que la banque affiche aujourd'hui",solde("bnp","BNP")+solde("commun","Compte commun (sans l'épargne)")+solde("revolut","Revolut perso"),true)}
  ${fold("🙋","Toi",c.mes_ibans.length+" compte(s)",list("mes_noms","Ton nom sur les relevés",c.mes_noms,"NOM Prénom")+list("mes_ibans","Tes numéros de compte",c.mes_ibans,"BE…"))}
  ${fold("👥",esc(c.partenaire_nom||"Partenaire"),"Nom et comptes",`<label for="partenaire_nom">Prénom affiché</label><input type="text" id="partenaire_nom" value="${esc(c.partenaire_nom)}">`+list("partenaire_mots","Nom sur les relevés",c.partenaire_mots,"NOM")+list("partenaire_ibans","Numéros de compte",c.partenaire_ibans,"BE…"))}
@@ -117,7 +124,7 @@ const values=el=>[...el.querySelectorAll(".chip")].map(x=>x.dataset.v);
 async function saveSettings(cfg){const r=await fetch("api/settings",{method:"POST",headers:{"X-Budget":"1"},body:JSON.stringify(cfg)});
  message=r.ok?"✅ Réglages enregistrés":"❌ "+esc((await r.json()).error); await load(); scrollTo(0,0)}
 function collect(){document.querySelectorAll(".field").forEach(addChip);
- const c={...D.settings,partenaire_nom:$("#partenaire_nom").value.trim(),soldes:{...D.settings.soldes}};
+ const c={...D.settings,theme:$(".themes .on")?.dataset.themeKey||D.settings.theme,partenaire_nom:$("#partenaire_nom").value.trim(),soldes:{...D.settings.soldes}};
  document.querySelectorAll(".field:not([data-key=mots])").forEach(f=>c[f.dataset.key]=values(f));
  c.categories=[...document.querySelectorAll(".cbox")].map(b=>({nom:b.querySelector(".cname").value.trim(),mots:values(b)})).filter(x=>x.nom);
  const d=new Date(), today=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
@@ -128,6 +135,7 @@ function collect(){document.querySelectorAll(".field").forEach(addChip);
  return c}
 function draw(){
  if(!D) return;
+ paint(D.settings.theme);
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p==page));
  if(!D.tx.length&&page!="set") page="add";
  $("#app").innerHTML={month:viewMonth,compare:viewCompare,add:viewAdd,set:viewSet}[page]()}
@@ -137,6 +145,7 @@ async function send(files){
    out.push(r.ok?`✅ ${esc(j.account)} : ${j.added} opérations ajoutées`:`❌ ${esc(f.name)} : ${esc(j.error)}`)}catch{out.push(`❌ ${esc(f.name)} : pas de connexion`)}}
  message=out.join("<br>"); month=null; await load()}
 document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)return;
+ if(b.dataset.themeKey){paint(b.dataset.themeKey);return document.querySelectorAll(".themes button").forEach(x=>x.classList.toggle("on",x==b))}
  if(b.hasAttribute("data-add"))return addChip(b.closest(".field")); if(b.hasAttribute("data-del"))return b.parentElement.remove();
  if(b.hasAttribute("data-delcat"))return b.closest(".cbox").remove();
  if(b.id=="save")return saveSettings(collect()); if(b.id=="newcat")return $("#cats").insertAdjacentHTML("beforeend",catBox("",[],true));

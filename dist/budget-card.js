@@ -1,6 +1,9 @@
 // Carte Budget : affiche le capteur créé par l'application « Budget ».
 const MONTHS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 
+// Charte : fond, carte, texte, texte doux, trait, positif, alerte, accent
+const THEMES = {"ocean":{"light":["#f2f7fb","#ffffff","#142433","#5b7183","#dbe7f0","#0f7a55","#b8470f","#0369a1","#ffffff"],"dark":["#0f1720","#182431","#eef6fb","#93a8bb","#27384a","#34d399","#fb923c","#38bdf8","#06202e"]},"foret":{"light":["#f2f8f4","#ffffff","#14261f","#5a7269","#dae9e0","#3f6f0f","#a45a06","#047857","#ffffff"],"dark":["#0f1714","#18231f","#eef5f1","#93a89d","#283a32","#a3e635","#fbbf24","#10b981","#04231a"]},"braise":{"light":["#fbf6f2","#ffffff","#2b1c14","#7d685d","#eee0d6","#4d7c0f","#b91c1c","#c2410c","#ffffff"],"dark":["#17110f","#251b17","#faf1ec","#b29f95","#3d2d26","#a3e635","#f87171","#f97316","#2a1204"]}};
+
 class BudgetCard extends HTMLElement {
   static getConfigForm() {
     return {
@@ -13,11 +16,15 @@ class BudgetCard extends HTMLElement {
           { value: "courant", label: "Mois en cours" },
           ...MONTHS.map((m, i) => ({ value: String(i + 1), label: m })) ] } } },
         { name: "entite", selector: { entity: { domain: "sensor" } } },
+        { name: "theme", selector: { select: { mode: "dropdown", options: [
+          { value: "appli", label: "Comme l'appli" }, { value: "ocean", label: "Océan" },
+          { value: "foret", label: "Forêt" }, { value: "braise", label: "Braise" },
+          { value: "ha", label: "Thème Home Assistant" } ] } } },
       ],
-      computeLabel: (s) => ({ titre: "Titre", annee: "Année", mois: "Mois", entite: "Capteur" })[s.name],
+      computeLabel: (s) => ({ titre: "Titre", annee: "Année", mois: "Mois", entite: "Capteur", theme: "Couleurs" })[s.name],
     };
   }
-  static getStubConfig() { return { titre: "Budget", annee: "courante", mois: "courant", entite: "sensor.budget_reste" }; }
+  static getStubConfig() { return { titre: "Budget", annee: "courante", mois: "courant", entite: "sensor.budget_reste", theme: "appli" }; }
 
   setConfig(config) {
     this.config = config;
@@ -42,6 +49,28 @@ class BudgetCard extends HTMLElement {
     const d = new Date(year, m + this.shift, 1);
     return [d.getFullYear(), d.getMonth()];
   }
+
+  // Clair ou sombre : d'après la couleur du texte du tableau de bord, même avec un thème maison.
+  dark() {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--primary-text-color)";
+    this.shadowRoot.appendChild(probe);
+    const rgb = getComputedStyle(probe).color.match(/\d+/g);
+    probe.remove();
+    if (rgb && this.isConnected) return 0.3 * rgb[0] + 0.6 * rgb[1] + 0.1 * rgb[2] > 140;
+    return !!this._hass?.themes?.darkMode;
+  }
+
+  colors() {
+    let name = this.config.theme || "appli";
+    if (name === "appli") name = this.state?.attributes.theme || "ocean";
+    const theme = THEMES[name];
+    if (!theme) return "";
+    const [, card, ink, soft, line, ok, bad, accent] = theme[this.dark() ? "dark" : "light"];
+    return `ha-card{background:${card};color:${ink};--primary-text-color:${ink};--secondary-text-color:${soft};--divider-color:${line};--success-color:${ok};--warning-color:${bad};--primary-color:${accent}}`;
+  }
+
+  connectedCallback() { this.render(); }
 
   render() {
     if (!this.config) return;
@@ -80,6 +109,7 @@ class BudgetCard extends HTMLElement {
       .ok{color:var(--success-color,#1a7f4b)}.bad{color:var(--warning-color,#c2410c)}
       .two{display:flex;justify-content:space-around;margin:10px 0}
       .row{display:flex;justify-content:space-between;margin-top:10px}.bar{height:6px;border-radius:6px;background:var(--primary-color)}
+      ${this.colors()}
     </style>
     <ha-card>${this.config.titre ? `<h3>${esc(this.config.titre)}</h3>` : ""}
       <div class="head"><button data-step="-1" aria-label="Mois précédent">‹</button>

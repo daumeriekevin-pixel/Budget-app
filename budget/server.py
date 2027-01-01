@@ -93,6 +93,8 @@ def check_settings(new):
         if not (acc in core.ACCOUNTS and isinstance(b, dict) and isinstance(b.get("montant"), (int, float))
                 and isinstance(b.get("date"), str)):
             raise ValueError("Solde incorrect.")
+    if out["theme"] not in ("ocean", "foret", "braise"):
+        out["theme"] = base["theme"]
     for c in out["categories"]:
         if not (isinstance(c, dict) and str(c.get("nom", "")).strip() and isinstance(c.get("mots"), list)):
             raise ValueError("Chaque catégorie doit avoir un nom et une liste de mots.")
@@ -139,7 +141,7 @@ def push():
     m = months[last[-1]]
     body = {"state": m["e"] - m["s"], "attributes": {
         "friendly_name": "Budget reste du mois", "unit_of_measurement": "€",
-        "icon": "mdi:piggy-bank", "dernier_mois": last[-1], "historique": months}}
+        "icon": "mdi:piggy-bank", "dernier_mois": last[-1], "historique": months, "theme": settings()["theme"]}}
     req = urllib.request.Request(HA_API + "/states/sensor.budget_reste", json.dumps(body).encode(),
                                  {"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
     try:

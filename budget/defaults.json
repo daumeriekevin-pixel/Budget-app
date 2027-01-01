@@ -22,5 +22,6 @@
     {"nom": "Frais bancaires", "mots": ["^FRAIS", "COÛTS"]}
   ],
   "corrections": {},
-  "soldes": {}
+  "soldes": {},
+  "theme": "ocean"
 }
