@@ -161,11 +161,15 @@ def need_key():
     return key
 
 
-def bank_start(name):
+# Les accès du partenaire sont rangés à part : sa banque ne remplace pas la tienne.
+PARTNER = "|partenaire"
+
+
+def bank_start(name, partner=False):
     url, state_id, until = bank.start(need_key(), name)
     with LOCK:
         state = link()
-        state["attente"] = {"banque": name, "state": state_id, "fin": until, "url": url}
+        state["attente"] = {"banque": name, "cle": name + (PARTNER if partner else ""), "state": state_id, "fin": until, "url": url}
         save("banque.json", state)
     return {"ok": True, "url": url}
 
@@ -178,11 +182,12 @@ def bank_code(address):
     session = bank.open_session(need_key(), code)
     with LOCK:
         state = link()
-        state["banques"][wait["banque"]] = {**session, "fin": wait["fin"]}
+        cle = wait.get("cle", wait["banque"])
+        state["banques"][cle] = {**session, "fin": wait["fin"]}
         slots = state.setdefault("slots", {})
         # Un seul compte chez BNP : c'est le compte courant. Ailleurs, l'utilisateur choisit.
         if wait["banque"].startswith("BNP") and len(session["accounts"]) == 1:
-            slots.setdefault(session["accounts"][0]["cle"], "bnp")
+            slots.setdefault(session["accounts"][0]["cle"], "marine_bnp" if cle.endswith(PARTNER) else "bnp")
         state.pop("attente", None)
         state.pop("essai", None)
         save("banque.json", state)
@@ -194,6 +199,10 @@ def bank_slot(key, slot):
         raise ValueError("Compte inconnu.")
     with LOCK:
         state = link()
+        for name, b in state.get("banques", {}).items():
+            if slot and any(a["cle"] == key for a in b["accounts"]) \
+                    and slot.startswith("marine_") != name.endswith(PARTNER):
+                raise ValueError("Ce compte n'appartient pas à cette personne.")
         state.setdefault("slots", {})[key] = slot
         state.pop("essai", None)
         save("banque.json", state)
@@ -279,7 +288,7 @@ def remind(today):
             continue
         for phone in cfg["notifier"]:
             ha("/services/notify/" + phone, {"title": "Budget", "message":
-               f"L'accord {name} se termine le {b['fin'][8:]}/{b['fin'][5:7]} : reconnecte la banque dans l'app."})
+               f"L'accord {name.replace(PARTNER, ' (partenaire)')} se termine le {b['fin'][8:]}/{b['fin'][5:7]} : reconnecte la banque dans l'app."})
         with LOCK:
             state = link()
             state.setdefault("rappels", []).append(key)
@@ -638,7 +647,8 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/pluxee/oublier":
                 result = meals_forget()
             elif self.path == "/api/bank/connect":
-                result = bank_start(json.loads(body)["banque"])
+                r = json.loads(body)
+                result = bank_start(r["banque"], r.get("qui") == "partenaire")
             elif self.path == "/api/bank/code":
                 result = bank_code(str(json.loads(body)["url"]))
             elif self.path == "/api/bank/slot":

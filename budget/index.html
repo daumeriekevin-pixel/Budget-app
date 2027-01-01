@@ -212,6 +212,8 @@ const list=(key,label,values,hint)=>`<div class="field" data-key="${key}"><label
 // Connexion automatique aux banques (lecture seule).
 let bankNote="";
 const SLOTS=()=>[["","Ne pas lire"],["bnp","BNP"],["bnp_ep","Épargne BNP (solde)"],["revolut","Revolut perso"],["revolut_ep","Épargne Revolut (solde)"],["commun","Compte commun"],["commun_ep","Épargne commune (solde)"]];
+document.head.insertAdjacentHTML("beforeend","<style>.bankname{font-size:14px;color:var(--soft);margin:10px 0 0}</style>");
+const HER_SLOTS=[["","Ne pas lire"],["marine_bnp","BNP"],["marine_bnp_ep","Épargne BNP (solde)"],["marine_revolut","Revolut"],["marine_revolut_ep","Épargne Revolut (solde)"]];
 const day=d=>d?d.slice(8,10)+"/"+d.slice(5,7)+"/"+d.slice(0,4):"";
 function bankFold(){const b=D.banque; if(!b) return "";
  const names=["BNP Paribas Fortis","Revolut"];
@@ -219,11 +221,15 @@ function bankFold(){const b=D.banque; if(!b) return "";
  if(!b.cle) body+=`<p class="soft">Copie le fichier .pem d'Enable Banking dans le dossier de données du NAS, sans le renommer, puis recharge cette page.</p>`;
  else{
   if(b.attente) body+=`<div class="card"><p><b>1.</b> <a href="${esc(b.attente.url)}" target="_blank" rel="noopener">Ouvrir ${esc(b.attente.banque)}</a> et donner ton accord.</p><p><b>2.</b> La page qui suit ne s'affiche pas, c'est normal. Copie toute son adresse ici :</p><input type="text" id="bankurl" placeholder="https://localhost/retour?…" autocomplete="off"><button class="card wide" id="bankcode">✅ Valider</button></div>`;
-  for(const n of names){const x=b.banques[n];
-   body+=`<h2>${esc(n)}</h2>`;
-   if(x) body+=`<p class="soft">Accord jusqu'au ${day(x.fin)}</p>`+x.comptes.map(a=>`<label>${esc(a.iban||"Compte sans numéro")} <small>${esc(a.nom)}</small></label><select class="full" data-bankslot="${esc(a.cle)}" aria-label="Compte de l'app">${SLOTS().map(([v,t])=>`<option value="${v}" ${a.slot==v?"selected":""}>${t}</option>`).join("")}</select>`).join("");
-   body+=`<button class="card wide" data-bankconnect="${esc(n)}">🔗 ${x?"Reconnecter":"Connecter"}</button>`}
-  if(Object.keys(b.banques).length) body+=`<button class="card wide" id="banksync">🔄 Actualiser maintenant</button><p class="soft">${b.dernier?"Dernière lecture : "+day(b.dernier)+" à "+b.dernier.slice(11):"Pas encore lu."} Ensuite, une fois par jour après 6 h.</p>`;
+  const her=D.settings.partenaire_nom||"Partenaire";
+  for(const [qui,titre,slots,suf] of [["","🙋 Toi et le commun",SLOTS(),""],["partenaire","👥 "+esc(her),HER_SLOTS,"|partenaire"]]){
+   body+=`<h2>${titre}</h2>`;
+   if(qui) body+=`<p class="soft">${esc(her)} se connecte elle-même à sa banque, sans partager ses codes. L'app n'affiche que ses dépenses communes.</p>`;
+   for(const n of names){const x=b.banques[n+suf];
+    body+=`<h3 class="bankname">${esc(n)}</h3>`;
+    if(x) body+=`<p class="soft">Accord jusqu'au ${day(x.fin)}</p>`+x.comptes.map(a=>`<label>${esc(a.iban||"Compte sans numéro")} <small>${esc(a.nom)}</small></label><select class="full" data-bankslot="${esc(a.cle)}" aria-label="Compte de l'app">${slots.map(([v,t])=>`<option value="${v}" ${a.slot==v?"selected":""}>${t}</option>`).join("")}</select>`).join("");
+    body+=`<button class="card wide" data-bankconnect="${esc(n)}" data-qui="${qui}">🔗 ${x?"Reconnecter":"Connecter"}</button>`}}
+  if(Object.keys(b.banques).length) body+=`<button class="card wide" id="banksync">🔄 Actualiser maintenant</button><p class="soft">${b.dernier?"Dernière lecture : "+day(b.dernier)+" à "+b.dernier.slice(11):"Pas encore lu."} Lecture automatique à 6 h, 12 h et 18 h.</p>`;
   if(b.erreur) body+=`<p class="bad">${esc(b.erreur)}</p>`}
  return fold("🏦","Connexion à la banque","Les opérations arrivent toutes seules",body,!!(b.attente||bankNote))}
 async function bankCall(path,body,wait){bankNote=wait||"";draw();
@@ -238,7 +244,7 @@ function mealFold(){const p=D.pluxee; if(!p) return "";
   body+=Object.entries(p.soldes).filter(([n,v])=>v||n=="Repas").map(([n,v])=>`<div class="line row"><span>${esc(n)}</span><b>${cents(v)}</b></div>`).join("");
   body+=p.tx.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${cents(t.montant)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc(t.detail)}</div></div>`).join("");
   if(p.erreur) body+=`<p class="bad">${esc(p.erreur)}</p>`;
-  body+=`<button class="card wide" id="mealsync">🔄 Actualiser maintenant</button><p class="soft">Dernière lecture : ${day(p.dernier)} à ${p.dernier.slice(11)}. Ensuite, une fois par jour après 6 h.</p>`}
+  body+=`<button class="card wide" id="mealsync">🔄 Actualiser maintenant</button><p class="soft">Dernière lecture : ${day(p.dernier)} à ${p.dernier.slice(11)}. Lecture automatique à 6 h, 12 h et 18 h.</p>`}
  body+=`<label for="mealid">Identifiant Pluxee (adresse e-mail)</label><input type="text" id="mealid" value="${esc(p.id)}" autocomplete="off" autocapitalize="none"><label for="mealpw">Mot de passe</label><input type="password" id="mealpw" autocomplete="off"><button class="card wide" id="mealconnect">🔗 ${p.id?"Reconnecter":"Connecter"}</button><p class="soft">Le mot de passe est chiffré sur le NAS ; la clé reste sur le Raspberry.</p>`;
  if(p.id) body+=`<button class="link" id="mealforget">🗑️ Oublier ce compte</button>`;
  return fold("🍽️","Pluxee","Titres-repas",body,!!mealNote)}
@@ -437,7 +443,7 @@ async function send(files,slot){
  message=out.join("<br>"); month=null; await load()}
 document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)return;
  if(twoClick(b))return;
- if(b.dataset.bankconnect) return bankCall("connect",{banque:b.dataset.bankconnect},"Préparation…");
+ if(b.dataset.bankconnect) return bankCall("connect",{banque:b.dataset.bankconnect,qui:b.dataset.qui},"Préparation…");
  if(b.id=="bankcode") return bankCall("code",{url:$("#bankurl").value},"Vérification…");
  if(b.dataset.dview){dview=b.dataset.dview;return draw()}
  if(b.id=="banksync") return bankCall("sync",{},"Lecture en cours…");
