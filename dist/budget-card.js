@@ -6,15 +6,18 @@ class BudgetCard extends HTMLElement {
     return {
       schema: [
         { name: "titre", selector: { text: {} } },
-        { name: "annee", selector: { number: { min: 2000, max: 2100, mode: "box" } } },
+        { name: "annee", selector: { select: { mode: "dropdown", custom_value: true, options: [
+          { value: "courante", label: "Année en cours" },
+          ...[2026, 2027, 2028, 2029, 2030].map((a) => ({ value: String(a), label: String(a) })) ] } } },
         { name: "mois", selector: { select: { mode: "dropdown", options: [
           { value: "courant", label: "Mois en cours" },
           ...MONTHS.map((m, i) => ({ value: String(i + 1), label: m })) ] } } },
         { name: "entite", selector: { entity: { domain: "sensor" } } },
       ],
+      computeLabel: (s) => ({ titre: "Titre", annee: "Année", mois: "Mois", entite: "Capteur" })[s.name],
     };
   }
-  static getStubConfig() { return { mois: "courant" }; }
+  static getStubConfig() { return { titre: "Budget", annee: "courante", mois: "courant", entite: "sensor.budget_reste" }; }
 
   setConfig(config) {
     this.config = config;
@@ -60,7 +63,9 @@ class BudgetCard extends HTMLElement {
       const rest = data.e - data.s;
       const cats = Object.entries(data.c);
       const max = Math.max(1, ...cats.map((c) => c[1]));
-      const diff = before ? before.s - data.s : null;
+      // On ne compare que des mois terminés : un mois en cours paraîtrait toujours meilleur.
+      const now = new Date(), over = id(y) < `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const diff = before && over ? before.s - data.s : null;
       body = `<div class="rest ${rest >= 0 ? "ok" : "bad"}">${rest >= 0 ? "🙂" : "⚠️"} ${eur(Math.abs(rest))}</div>
         <div class="sub">${rest >= 0 ? "restant" : "de dépassement"}</div>
         <div class="two"><span>Rentré <b>${eur(data.e)}</b></span><span>Dépensé <b>${eur(data.s)}</b></span></div>
