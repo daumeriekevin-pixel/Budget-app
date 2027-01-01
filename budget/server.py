@@ -89,6 +89,10 @@ def check_settings(new):
         if type(value) is not type(default):
             raise ValueError(f"Réglage incorrect : {key}")
         out[key] = value
+    for acc, b in out["soldes"].items():
+        if not (acc in core.ACCOUNTS and isinstance(b, dict) and isinstance(b.get("montant"), (int, float))
+                and isinstance(b.get("date"), str)):
+            raise ValueError("Solde incorrect.")
     for c in out["categories"]:
         if not (isinstance(c, dict) and str(c.get("nom", "")).strip() and isinstance(c.get("mots"), list)):
             raise ValueError("Chaque catégorie doit avoir un nom et une liste de mots.")
@@ -200,16 +204,6 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/settings":
                 with LOCK:
                     save("reglages.json", check_settings(json.loads(body)))
-                result = {"ok": True}
-            elif self.path == "/api/solde":
-                r = json.loads(body)
-                if r["acc"] not in core.ACCOUNTS:
-                    raise ValueError("Compte inconnu.")
-                with LOCK:
-                    cfg = settings()
-                    cfg["soldes"][r["acc"]] = {"montant": round(float(r["montant"]), 2),
-                                               "date": datetime.date.today().isoformat()}
-                    save("reglages.json", cfg)
                 result = {"ok": True}
             elif self.path == "/api/rule":
                 r = json.loads(body)
