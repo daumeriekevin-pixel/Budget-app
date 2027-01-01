@@ -86,7 +86,8 @@ def check_settings(new):
     out = {}
     for key, default in base.items():
         value = new.get(key, default)
-        if type(value) is not type(default):
+        number = type(default) is int and type(value) in (int, float)
+        if not number and type(value) is not type(default):
             raise ValueError(f"Réglage incorrect : {key}")
         out[key] = value
     for acc, b in out["soldes"].items():
@@ -95,6 +96,12 @@ def check_settings(new):
             raise ValueError("Solde incorrect.")
     if out["theme"] not in ("ocean", "foret", "braise"):
         out["theme"] = base["theme"]
+    if out["partage"] not in ("salaires", "moitie"):
+        out["partage"] = base["partage"]
+    for e in out["extras"]:
+        if not (isinstance(e, dict) and isinstance(e.get("montant"), (int, float))
+                and isinstance(e.get("mois"), str) and isinstance(e.get("label"), str)):
+            raise ValueError("Dépense ajoutée incorrecte.")
     for c in out["categories"]:
         if not (isinstance(c, dict) and str(c.get("nom", "")).strip() and isinstance(c.get("mots"), list)):
             raise ValueError("Chaque catégorie doit avoir un nom et une liste de mots.")

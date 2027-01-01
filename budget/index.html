@@ -18,7 +18,7 @@ button:disabled{opacity:.25}
 .line{padding:10px 0 10px 12px;border-bottom:1px solid var(--line);font-size:16px}
 .line select{font-size:15px;margin-top:4px;padding:6px;border-radius:8px;background:var(--card);border:1px solid var(--line);max-width:100%}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex}
-nav button{flex:1;background:none;border:0;padding:12px 4px 16px;font-size:15px;color:var(--soft)}nav span{display:block;font-size:26px}
+nav button{flex:1;background:none;border:0;padding:12px 2px 16px;font-size:13px;color:var(--soft)}nav span{display:block;font-size:26px}
 nav button.on{color:var(--blue);font-weight:700}
 .btn{display:block;text-align:center;background:var(--blue);color:var(--on);border-radius:18px;padding:26px;font-size:21px;font-weight:700}
 label{display:block;margin:14px 0 4px;font-size:15px;color:var(--soft)}input[type=text]{font:inherit;font-size:16px;width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -34,9 +34,11 @@ label{display:block;margin:14px 0 4px;font-size:15px;color:var(--soft)}input[typ
 .views{display:flex;gap:2px;margin:10px 0;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:30px;overflow-x:auto}
 .views button{flex:1 0 auto;border:0;background:none;border-radius:24px;padding:10px 8px;font-size:15px;color:var(--soft);white-space:nowrap}
 .views button.on{background:var(--blue);color:var(--on);font-weight:700}
+.tag{border:1px solid var(--line);background:none;border-radius:20px;padding:6px 14px;font-size:14px;min-width:92px}.tag.on{background:var(--blue);color:var(--on);border-color:var(--blue);font-weight:700}
+.line input{font:inherit;font-size:16px}
 .drop{outline:3px dashed var(--blue)}
 </style></head><body><main id="app"><p>Chargement…</p></main>
-<nav><button data-p="month" class="on"><span>🏠</span>Le mois</button><button data-p="compare"><span>📊</span>Avant / après</button><button data-p="add"><span>➕</span>Ajouter</button><button data-p="set"><span>⚙️</span>Réglages</button></nav>
+<nav><button data-p="month" class="on"><span>🏠</span>Le mois</button><button data-p="two"><span>🤝</span>À deux</button><button data-p="compare"><span>📊</span>Avant / après</button><button data-p="add"><span>➕</span>Ajouter</button><button data-p="set"><span>⚙️</span>Réglages</button></nav>
 <script>
 let D, page="month", month, open=null, message="";
 const $=s=>document.querySelector(s);
@@ -72,7 +74,7 @@ function carry(){
 function viewMonth(){
  const l=scoped().filter(t=>t.month==month), i=l.filter(t=>t.kind=="in"), o=l.filter(t=>t.kind=="out");
  const c=carry(), rest=c.missing?sum(i)-sum(o):c.end, other=c.missing?0:c.end-c.before-sum(i.filter(t=>!t.sav))+sum(o), cats=Object.entries(byCat(o)).sort((a,b)=>b[1]-a[1]), max=cats[0]?.[1]||1;
- const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div><div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div>${t.int?"":`<select data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>`}</div>`).join("");
+ const lines=(list,kind)=>list.map(t=>`<div class="line"><div class="row"><span>${esc(t.label)}</span><b>${eur(t.amount)}</b></div>${kind=="out"&&!t.int?`<button class="tag ${isCommon(t)?"on":""}" data-com="${esc(t.id)}" aria-pressed="${isCommon(t)}">${isCommon(t)?"Commun":"Perso"}</button>`:""}<div class="soft">${t.date.split("-").reverse().join("/")} · ${esc({bnp:"BNP",commun:"Commun",revolut:"Revolut"}[t.acc])}</div>${t.int?"":`<select data-label="${esc(t.label)}" data-kind="${kind}" aria-label="Changer le rangement">${D.cats[kind].map(c=>`<option ${c==t.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>`}</div>`).join("");
  const block=(key,title,value,width,list,kind)=>`<button class="cat" data-c="${esc(key)}"><div class="row"><span>${esc(title)}</span><b>${eur(value)}</b></div>${width?`<div class="bar" style="width:${width}%"></div>`:""}</button>${open==key?lines(list,kind):""}`;
  const title=!c.missing?(rest>=0?"Il vous reste":"Vous êtes à découvert"):view=="all"?(rest>=0?"Il vous reste":"Vous avez dépensé en trop"):(rest>=0?"En plus ce mois-ci":"En moins ce mois-ci");
  return views()+balance()+monthBar()+`<div class="card big"><div>${title}</div><div class="v ${rest>=0?"ok":"bad"}">${rest>=0?"🙂":"⚠️"} ${eur(Math.abs(rest))}</div>${c.missing
@@ -102,6 +104,48 @@ const list=(key,label,values,hint)=>`<div class="field" data-key="${key}"><label
 const fold=(icon,title,sub,body,open)=>`<details class="card fold" ${open?"open":""}><summary><span>${icon}</span><div><b>${title}</b><small>${sub}</small></div></summary>${body}</details>`;
 const catBox=(n,m,open)=>`<details class="card fold cbox" ${open?"open":""}><summary><span>🏷️</span><div><b>${esc(n||"Nouvelle catégorie")}</b><small>${m.length} mot(s)</small></div></summary><label>Nom</label><input type="text" class="cname" value="${esc(n)}" aria-label="Nom de la catégorie">${list("mots","Mots cherchés dans le nom du bénéficiaire",m,"ajouter un mot")}<button class="link" data-delcat>🗑️ Supprimer la catégorie</button></details>`;
 const amount=v=>v.toFixed(2).replace(".",",");
+// Dépense commune : le choix fait sur la dépense, sinon celui de sa catégorie.
+const isCommon=t=>D.settings.exceptions[t.id]??D.settings.communes.includes(t.cat);
+const mySalary=()=>D.settings.mon_salaire||D.tx.find(t=>t.kind=="in"&&t.cat=="Salaire")?.amount||0;
+function viewTwo(){
+ const c=D.settings, her=c.partenaire_nom||"Partenaire", me=c.mon_prenom||"Toi", meHas=c.mon_prenom?c.mon_prenom+" a payé":"Tu as payé", herPay=c.partenaire_salaire, myPay=mySalary();
+ const real=D.tx.filter(t=>t.month==month&&!t.int), list=real.filter(t=>t.kind=="out"&&isCommon(t));
+ const extras=c.extras.map((e,i)=>({...e,i})).filter(e=>e.mois==month), added=extras.reduce((a,e)=>a+e.montant,0);
+ const total=sum(list)+added;
+ // Sa participation : ses versements, moins ce qu'on lui a rendu, plus ce qu'elle a payé de son côté.
+ const hers=sum(real.filter(t=>t.kind=="in"&&t.cat==her))-sum(real.filter(t=>t.kind=="out"&&t.cat=="Versé à "+her))+added, mine=total-hers;
+ const known=herPay>0&&myPay>0, half=c.partage=="moitie"||!known, ratio=half?.5:herPay/(herPay+myPay);
+ const due=total*ratio, gap=due-hers, pct=v=>total?Math.max(0,Math.min(100,Math.round(v/total*100))):0;
+ const who=(n,paid,share)=>`<div class="line"><div class="row"><span><b>${esc(n)}</b></span><b>${eur(paid)} · ${pct(paid)} %</b></div><div class="bar" style="width:${Math.max(2,pct(paid))}%"></div><div class="soft">Sa juste part : ${eur(share)} (${pct(share)} %)</div></div>`;
+ const cats=Object.entries(byCat(list)).sort((a,b)=>b[1]-a[1]);
+ const names=[...new Set([...D.cats.out,...c.communes])].filter(n=>!n.startsWith("Versé à "));
+ const m=months(),i=m.indexOf(month);
+ return `<h1>À deux</h1>${message?`<div class="card">${message}</div>`:""}
+ <div class="views"><button data-split="salaires" class="${c.partage=="salaires"?"on":""}">Selon les salaires</button><button data-split="moitie" class="${c.partage=="moitie"?"on":""}">Moitié-moitié</button></div>
+ ${monthBar()}
+ <div class="card big">${Math.round(gap)==0?`<div class="v ok">🙂 Équitable</div>`:`<div>Pour que ce soit équitable</div><div class="v">${eur(Math.abs(gap))}</div><div>${gap>0?`à verser en plus par ${esc(her)}`:`à rendre à ${esc(her)}`}</div>`}
+  ${c.partage=="salaires"&&!known?`<div class="soft">Calculé en moitié-moitié : encodez les deux salaires plus bas.</div>`:""}</div>
+ <div class="card">${who(meHas,mine,total-due)}${who(her+" a payé",hers,due)}</div>
+ <h2>Charges communes : ${eur(total)}</h2>
+ <div class="card">${cats.map(([n,v])=>`<div class="line row"><span>${esc(n)}</span><b>${eur(v)}</b></div>`).join("")}${extras.map(e=>`<div class="line row"><span>${esc(e.label)} <small class="soft">payé par ${esc(her)}</small></span><span><b>${eur(e.montant)}</b> <button class="link" data-delextra="${e.i}" aria-label="Retirer ${esc(e.label)}">×</button></span></div>`).join("")||""}${total?"":"Rien ce mois-ci."}</div>
+ ${fold("➕","Payé par "+esc(her),"Une dépense commune de son compte",`<label for="x_label">Quoi ?</label><input type="text" id="x_label"><label for="x_amount">Combien ?</label><input type="text" inputmode="decimal" id="x_amount"><button class="card wide" id="addextra">Ajouter à ${name(month)}</button>`)}
+ ${fold("🏷️","Commun ou perso","Par catégorie",names.map(n=>`<div class="line row"><span>${esc(n)}</span><button class="tag ${c.communes.includes(n)?"on":""}" data-common="${esc(n)}" aria-pressed="${c.communes.includes(n)}">${c.communes.includes(n)?"Commun":"Perso"}</button></div>`).join(""))}
+ ${fold("💶","Salaires",known?"Servent au calcul de la juste part":"À compléter",`<label for="pay_me">${esc(me)} (vide = dernière paie lue)</label><input type="text" inputmode="decimal" id="pay_me" value="${c.mon_salaire||""}" placeholder="${amount(myPay)}"><label for="pay_her">${esc(her)}</label><input type="text" inputmode="decimal" id="pay_her" value="${herPay||""}"><button class="card wide" id="pays">Enregistrer les salaires</button>`,!known)}`}
+// Enregistre un choix de l'écran « À deux » sans quitter l'endroit où l'on est.
+async function keep(change){const y=scrollY, folds=[...document.querySelectorAll(".fold")].map(f=>f.open);
+ const r=await fetch("api/settings",{method:"POST",headers:{"X-Budget":"1"},body:JSON.stringify({...D.settings,...change})});
+ message=r.ok?"":"❌ "+esc((await r.json()).error); await load();
+ document.querySelectorAll(".fold").forEach((f,i)=>f.open=folds[i]); scrollTo(0,y)}
+const number=v=>Number(v.replace(/[\s€]/g,"").replace(",","."));
+function twoClick(b){if(!D)return; const c=D.settings;
+ if(b.dataset.com){const t=D.tx.find(x=>x.id==b.dataset.com); return keep({exceptions:{...c.exceptions,[t.id]:!isCommon(t)}})}
+ if(b.dataset.common){const n=b.dataset.common; return keep({communes:c.communes.includes(n)?c.communes.filter(x=>x!=n):[...c.communes,n]})}
+ if(b.dataset.split) return keep({partage:b.dataset.split});
+ if(b.dataset.delextra) return keep({extras:c.extras.filter((_,i)=>i!=b.dataset.delextra)});
+ if(b.id=="addextra"){const label=$("#x_label").value.trim(), montant=number($("#x_amount").value);
+  if(label&&montant>0) keep({extras:[...c.extras,{mois:month,label,montant}]}); return true}
+ if(b.id=="pays") return keep({mon_salaire:number($("#pay_me").value)||0,partenaire_salaire:number($("#pay_her").value)||0});
+}
 const THEMES={ocean:["Océan","#38bdf8"],foret:["Forêt","#10b981"],braise:["Braise","#f97316"]};
 const paint=t=>document.documentElement.dataset.theme=t;
 const colors=c=>`<div class="themes">${Object.entries(THEMES).map(([k,[n,col]])=>`<button data-theme-key="${k}" class="${k==c.theme?"on":""}"><i style="background:${col}"></i>${n}</button>`).join("")}</div>`;
@@ -138,13 +182,14 @@ function draw(){
  paint(D.settings.theme);
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p==page));
  if(!D.tx.length&&page!="set") page="add";
- $("#app").innerHTML={month:viewMonth,compare:viewCompare,add:viewAdd,set:viewSet}[page]()}
+ $("#app").innerHTML={month:viewMonth,two:viewTwo,compare:viewCompare,add:viewAdd,set:viewSet}[page]()}
 async function send(files){
  const out=[]; message="Lecture en cours…"; draw();
  for(const f of files){try{const r=await fetch("api/import",{method:"POST",headers:{"X-Budget":"1"},body:f}),j=await r.json();
    out.push(r.ok?`✅ ${esc(j.account)} : ${j.added} opérations ajoutées`:`❌ ${esc(f.name)} : ${esc(j.error)}`)}catch{out.push(`❌ ${esc(f.name)} : pas de connexion`)}}
  message=out.join("<br>"); month=null; await load()}
 document.addEventListener("click",e=>{const b=e.target.closest("button"); if(!b)return;
+ if(twoClick(b))return;
  if(b.dataset.themeKey){paint(b.dataset.themeKey);return document.querySelectorAll(".themes button").forEach(x=>x.classList.toggle("on",x==b))}
  if(b.hasAttribute("data-add"))return addChip(b.closest(".field")); if(b.hasAttribute("data-del"))return b.parentElement.remove();
  if(b.hasAttribute("data-delcat"))return b.closest(".cbox").remove();
